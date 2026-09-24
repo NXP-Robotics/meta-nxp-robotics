@@ -7,24 +7,17 @@
 # environment config file (ros2rc) with NavQ95-specific exports.
 #
 # USAGE:
-#   install_ros2_env [-i] [-l] [-h]
+#   install_ros2_env [-i] [-h]
 #
 #   (no flags)  Non-interactive: run all steps unattended,
-#               installs fixed version(s): ros-jazzy-rmw-zenoh-cpp=${ZENOH_FIXED_VERSION}
+#               installs latest upstream ros-jazzy-rmw-zenoh-cpp
 #   -i          Interactive: prompt [Y/n] before each step
-#   -l          Latest: install latest upstream packages (ignores fixed version)
 #   -h          Show this help and exit
-#
-#   Flags can be combined, e.g.: install_ros2_env -i -l
 #
 set -eEuo pipefail
 trap 'printf "\nERROR: Installation aborted at line %s. Fix the issue above and\n\
 re-run the script.\nTip: use -i for step-by-step control (prompt before each step).\n" \
 "$LINENO"' ERR
-
-# --- NavQ95-specific: fixed ros-jazzy-rmw-zenoh-cpp version ------------------
-# Override by exporting ZENOH_FIXED_VERSION before running this script.
-ZENOH_FIXED_VERSION="${ZENOH_FIXED_VERSION:-0.2.9-1noble.20260612.051449}"
 
 # --- Output path for the generated ros2rc file -------------------------------
 # Override by exporting ROS2RC_PATH before running this script.
@@ -32,22 +25,17 @@ ROS2RC_PATH="${ROS2RC_PATH:-${HOME}/.ros2rc}"
 
 # --- Flags -------------------------------------------------------------------
 FLAG_INTERACTIVE="no"
-FLAG_LATEST="no"
 
 for arg in "$@"; do
     case "$arg" in
         -i) FLAG_INTERACTIVE="yes" ;;
-        -l) FLAG_LATEST="yes" ;;
         -h)
-            printf 'Usage: install_ros2_env [-i] [-l] [-h]\n\n'
+            printf 'Usage: install_ros2_env [-i] [-h]\n\n'
             printf '  (no flags)  Non-interactive: run all steps unattended,\n'
-            printf '              installs fixed version(s): ros-jazzy-rmw-zenoh-cpp=%s\n' \
-                "${ZENOH_FIXED_VERSION}"
+            printf '              installs latest upstream ros-jazzy-rmw-zenoh-cpp\n'
             printf '  -i          Interactive: prompt [Y/n] before each step\n'
-            printf '  -l          Latest: install latest upstream packages\n'
-            printf '              (ignores fixed version)\n'
             printf '  -h          Show this help and exit\n\n'
-            printf 'Flags can be combined, e.g.: install_ros2_env -i -l\n'
+            printf 'Flags can be combined, e.g.: install_ros2_env -i\n'
             exit 0
             ;;
         *) printf 'Unknown flag: %s\nRun install_ros2_env -h for usage.\n' "$arg"; exit 1 ;;
@@ -61,12 +49,6 @@ if [ ! -f "$ROS_SETUP_BASH" ]; then
     printf 'ERROR: ROS2 Jazzy not found (%s missing).\n' "$ROS_SETUP_BASH"
     printf 'Run install_ros2_base first.\n'
     exit 1
-fi
-
-# -l: fixed version is ignored
-if [ "$FLAG_LATEST" = "yes" ]; then
-    printf -- 'WARNING: -l (latest) specified, latest upstream packages will be installed\n'
-    printf -- '         (ignoring fixed ZENOH_FIXED_VERSION=%s).\n' "${ZENOH_FIXED_VERSION}"
 fi
 
 TOTAL=3
@@ -90,12 +72,7 @@ run_step() {
 step_1_zenoh() {
     sudo apt update
     sudo apt-mark unhold ros-jazzy-rmw-zenoh-cpp || true  # release any hold from a previous run
-    if [ "$FLAG_LATEST" = "yes" ]; then
-        sudo apt install -y ros-jazzy-rmw-zenoh-cpp
-    else
-        sudo apt install -y "ros-jazzy-rmw-zenoh-cpp=${ZENOH_FIXED_VERSION}"
-        sudo apt-mark hold ros-jazzy-rmw-zenoh-cpp
-    fi
+    sudo apt install -y ros-jazzy-rmw-zenoh-cpp
 }
 
 step_2_ros2rc() {
@@ -138,18 +115,11 @@ if [ "$FLAG_INTERACTIVE" = "yes" ]; then
 else
     printf 'non-interactive'
 fi
-printf ', version: '
-if [ "$FLAG_LATEST" = "yes" ]; then
-    printf 'latest upstream packages\n'
-    step1_desc="Install ros-jazzy-rmw-zenoh-cpp (latest upstream)"
-else
-    printf 'fixed ros-jazzy-rmw-zenoh-cpp (%s)\n' "${ZENOH_FIXED_VERSION}"
-    step1_desc="Install ros-jazzy-rmw-zenoh-cpp (fixed ${ZENOH_FIXED_VERSION})"
-fi
+printf ', version: latest upstream\n'
 
-run_step 1 "${step1_desc}"                               step_1_zenoh
-run_step 2 "Generate ros2rc environment config"          step_2_ros2rc
-run_step 3 "Report installation"                         step_3_report
+run_step 1 "Install ros-jazzy-rmw-zenoh-cpp (latest upstream)" step_1_zenoh
+run_step 2 "Generate ros2rc environment config"                 step_2_ros2rc
+run_step 3 "Report installation"                                step_3_report
 
 printf '\nSUCCESS. All steps completed.\n'
 printf 'To activate the ROS2 Zenoh environment, run:\n'

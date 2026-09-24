@@ -7,16 +7,13 @@
 # environment setup (see install_ros2_base and install_ros2_env).
 #
 # USAGE:
-#   install_ros2_pkgs [-i] [-l] [--all-px4-msgs] [-h]
+#   install_ros2_pkgs [-i] [--all-px4-msgs] [-h]
 #
 #   (no flags)  Non-interactive: install all packages unattended at their
-#               fixed versions.
+#               latest upstream versions.
 #   -i          Interactive: prompt [Y/n] before each package
-#   -l          Latest: install latest upstream packages (ignores fixed versions)
 #   --all-px4-msgs  Build every px4_msgs message instead of the T1 subset
 #   -h          Show this help and exit
-#
-#   Flags can be combined, e.g.: install_ros2_pkgs -i -l
 #
 set -eEuo pipefail
 trap 'printf "\nERROR: Installation aborted at line %s. Fix the issue above and\n\
@@ -27,21 +24,19 @@ re-run the script.\nTip: use -i for step-by-step control (prompt before each ste
 # Package lookup table (single source of truth).
 #
 # To add a package:
-#   1. Add a ROS2PKG_<ID>_* block below (NAME, VERSION, INSTALL, REPORT, USAGE).
+#   1. Add a ROS2PKG_<ID>_* block below (NAME, INSTALL, REPORT, USAGE).
 #   2. Append <ID> to ROS2PKG_IDS.
 #   3. For a standard apt package, set INSTALL="pkg_install_apt". For a
 #      non-standard install (e.g. git clone + colcon), add a bespoke
 #      pkg_install_<id> function and point INSTALL at it.
 #
 #   NAME    - package / clone identifier
-#   VERSION - fixed version (override by exporting ROS2PKG_<ID>_VERSION)
 #   INSTALL - install function for this package (pkg_install_apt or a bespoke one)
 #   REPORT  - command that prints the installed version
 #   USAGE   - post-install tip (\n for multiple lines)
 # ============================================================================
-# demo-nodes-cpp: ROS2 demo nodes (talker/listener) — functional smoke test
+# demo-nodes-cpp: ROS2 demo nodes (talker/listener) -- functional smoke test
 ROS2PKG_DEMO_NODES_CPP_NAME="ros-jazzy-demo-nodes-cpp"
-ROS2PKG_DEMO_NODES_CPP_VERSION="${ROS2PKG_DEMO_NODES_CPP_VERSION:-0.33.11-1noble.20260612.180159}"
 ROS2PKG_DEMO_NODES_CPP_INSTALL="pkg_install_apt"
 ROS2PKG_DEMO_NODES_CPP_REPORT="dpkg-query -W -f='\${Version}' ros-jazzy-demo-nodes-cpp"
 ROS2PKG_DEMO_NODES_CPP_REPORT+=" 2>/dev/null || echo '<not found>'"
@@ -52,7 +47,6 @@ ROS2PKG_DEMO_NODES_CPP_USAGE+="\n  ros2 run demo_nodes_cpp listener"
 
 # rosbag2: record and play back ROS2 topics
 ROS2PKG_ROSBAG2_NAME="ros-jazzy-rosbag2"
-ROS2PKG_ROSBAG2_VERSION="${ROS2PKG_ROSBAG2_VERSION:-0.26.11-1noble.20260612.202546}"
 ROS2PKG_ROSBAG2_INSTALL="pkg_install_apt"
 ROS2PKG_ROSBAG2_REPORT="dpkg-query -W -f='\${Version}' ros-jazzy-rosbag2"
 ROS2PKG_ROSBAG2_REPORT+=" 2>/dev/null || echo '<not found>'"
@@ -62,7 +56,6 @@ ROS2PKG_ROSBAG2_USAGE+="\n  ros2 bag play <bag>"
 
 # px4_msgs: PX4 uORB message definitions
 ROS2PKG_PX4_MSGS_NAME="px4_msgs"
-ROS2PKG_PX4_MSGS_VERSION="${ROS2PKG_PX4_MSGS_VERSION:-release/1.17}"
 ROS2PKG_PX4_MSGS_INSTALL="pkg_install_px4_msgs"
 ROS2PKG_PX4_MSGS_REPORT="git -C \"\$HOME/ros2_ws/src/px4_msgs\" rev-parse --abbrev-ref HEAD"
 ROS2PKG_PX4_MSGS_REPORT+=" 2>/dev/null || echo '<not found>'"
@@ -99,35 +92,30 @@ pkg_id_by_name() {
 
 # --- Flags & package selection ----------------------------------------------
 FLAG_INTERACTIVE="no"
-FLAG_LATEST="no"
 FLAG_ALL_PX4_MSGS="no"
 SELECTED_NAMES=()   # package names requested on the CLI (empty = all)
 
 for arg in "$@"; do
     case "$arg" in
         -i) FLAG_INTERACTIVE="yes" ;;
-        -l) FLAG_LATEST="yes" ;;
         --all-px4-msgs) FLAG_ALL_PX4_MSGS="yes" ;;
         -h)
-            printf 'Usage: install_ros2_pkgs [-i] [-l] [--all-px4-msgs] [-h] [package ...]\n\n'
+            printf 'Usage: install_ros2_pkgs [-i] [--all-px4-msgs] [-h] [package ...]\n\n'
             printf '  (no args)   Non-interactive: install all packages unattended\n'
-            printf '              at their fixed versions.\n'
+            printf '              at their latest upstream versions.\n'
             printf '  package ... Install only the named package(s); default is all.\n'
             printf '  -i          Interactive: prompt [Y/n] before each package\n'
-            printf '  -l          Latest: install latest upstream packages\n'
-            printf '              (ignores fixed versions)\n'
             printf '  --all-px4-msgs  Build every px4_msgs message definition instead\n'
             printf '              of only those needed for the T1 usecase\n'
             printf '  -h          Show this help and exit\n\n'
-            printf 'Packages to install (fixed version):\n'
+            printf 'Packages to install (latest upstream):\n'
             for id in "${ROS2PKG_IDS[@]}"; do
-                printf '  %-30s(%s)\n' "$(pkg_field "$id" NAME)" "$(pkg_field "$id" VERSION)"
+                printf '  %s\n' "$(pkg_field "$id" NAME)"
             done
             printf '\nExamples:\n'
             printf '  install_ros2_pkgs                        # install all packages\n'
             printf '  install_ros2_pkgs ros-jazzy-rosbag2      # install only the named package\n'
             printf '  install_ros2_pkgs -i                     # prompt before each package\n'
-            printf '  install_ros2_pkgs -i -l px4_msgs         # flags and packages combine\n'
             printf '  install_ros2_pkgs --all-px4-msgs         # build all px4_msgs messages\n'
             exit 0
             ;;
@@ -159,12 +147,6 @@ if [ ! -f "$ROS_SETUP_BASH" ]; then
     printf 'ERROR: ROS2 Jazzy not found (%s missing).\n' "$ROS_SETUP_BASH"
     printf 'Run install_ros2_base first.\n'
     exit 1
-fi
-
-# -l: fixed versions are ignored
-if [ "$FLAG_LATEST" = "yes" ]; then
-    printf -- 'WARNING: -l (latest) specified, latest upstream packages will be installed\n'
-    printf -- '         (ignoring the fixed ROS2PKG_*_VERSION versions).\n'
 fi
 
 INSTALLED_IDS=()   # packages installed this run (populated on success; used by report/usage)
@@ -219,21 +201,14 @@ pkg_usage() {
 # ============================================================================
 
 # pkg_install_apt <ID>
-# Generic apt installer: installs NAME at the fixed VERSION and holds it,
-# or the latest upstream when -l is given. Use this for any package that is
-# installed the standard apt way (most packages).
+# Generic apt installer: installs NAME at the latest upstream version.
+# Use this for any package installed the standard apt way (most packages).
 pkg_install_apt() {
-    local id="$1" name version
+    local id="$1" name
     name="$(pkg_field "$id" NAME)"
-    version="$(pkg_field "$id" VERSION)"
     sudo apt update
     sudo apt-mark unhold "$name" || true  # release any hold from a previous run
-    if [ "$FLAG_LATEST" = "yes" ]; then
-        sudo apt install -y "$name"
-    else
-        sudo apt install -y "${name}=${version}"
-        sudo apt-mark hold "$name"
-    fi
+    sudo apt install -y "$name"
 }
 
 # ============================================================================
@@ -242,24 +217,36 @@ pkg_install_apt() {
 # ============================================================================
 
 # pkg_install_px4_msgs <ID>
-# Build px4_msgs from source: fresh clone of the requested branch (VERSION),
-# then colcon build into ~/ros2_ws. With -l, clone the default branch (main).
-# The px4_msgs source is always re-cloned so the checked-out branch matches the
-# request; only src/px4_msgs is removed (the rest of the workspace is kept).
+# Build px4_msgs from source: queries the upstream repo for all release/*
+# branches, version-sorts them, and clones the highest one.
+# This ensures the newest maintenance release is always used without any manual
+# update to this script.  Aborts with an error if no release/* branch exists.
 pkg_install_px4_msgs() {
-    local id="$1" branch ws url dst
-    branch="$(pkg_field "$id" VERSION)"
+    local id="$1" ws url dst branch
     ws="${HOME}/ros2_ws"
     url="https://github.com/PX4/px4_msgs.git"
     dst="${ws}/src/px4_msgs"
+
+    # Resolve the latest release/* branch by querying the remote ref list.
+    # Branches are named release/<major>.<minor> (e.g. release/1.15);
+    # sort by version number (numeric, dot-separated) and pick the highest.
+    printf 'Detecting latest px4_msgs release branch...\n'
+    branch="$(git ls-remote --heads "$url" 'refs/heads/release/*' \
+        | awk '{print $2}' \
+        | sed 's|refs/heads/||' \
+        | sort -t/ -k2 -V \
+        | tail -n1)"
+
+    if [ -z "$branch" ]; then
+        printf 'ERROR: No release/* branch found in %s.\n' "$url"
+        return 1
+    fi
+    printf 'Using branch: %s\n' "$branch"
+
     printf 'NOTE: px4_msgs is built from source with colcon -- this may take a while.\n'
     mkdir -p "${ws}/src"
     rm -rf "$dst"
-    if [ "$FLAG_LATEST" = "yes" ]; then
-        git clone --depth 1 "$url" "$dst"
-    else
-        git clone --depth 1 --branch "$branch" "$url" "$dst"
-    fi
+    git clone --depth 1 --branch "$branch" "$url" "$dst"
     # Build only msg/DistanceSensor and msg/Sensor*: px4_msgs globs msg/*.msg
     # and srv/*.srv, so removing the rest from the clone reduces the package.
     if [ "$FLAG_ALL_PX4_MSGS" = "no" ]; then
@@ -289,21 +276,12 @@ if [ "$FLAG_INTERACTIVE" = "yes" ]; then
 else
     printf 'non-interactive'
 fi
-printf ', version: '
-if [ "$FLAG_LATEST" = "yes" ]; then
-    printf 'latest upstream packages\n'
-else
-    printf 'fixed versions\n'
-fi
+printf ', version: latest upstream\n'
 
 # Install (loop over the selected packages)
 for id in "${SELECTED_IDS[@]}"; do
     name="$(pkg_field "$id" NAME)"
-    if [ "$FLAG_LATEST" = "yes" ]; then
-        desc="Install ${name} (latest upstream)"
-    else
-        desc="Install ${name} (fixed $(pkg_field "$id" VERSION))"
-    fi
+    desc="Install ${name} (latest upstream)"
     pkg_run_install "$id" "$desc" "$(pkg_field "$id" INSTALL)"
 done
 
