@@ -26,7 +26,6 @@ SRC_URI += " \
     file://0014-pseudo-pseudo_root_path-didn-t-work-properly-for.patch \
     file://0015-pseudo-Fixing-an-incorrect-prior-patch-port.patch \
     file://0016-pseudo-Diagnostic-cleanup-for-utimensat.patch \
-    file://0017-pseudo-realpath-wrapper-did-not-do-chroot-translatio.patch \
     file://0018-pseudo-did-not-treat-softlinks-correctly-in-chroot.patch \
     file://0019-pseudo-Added-missing-support-for-faccessat-manually-.patch \
     file://0020-pseudo-Critical-chroot-readlink-fix.patch \

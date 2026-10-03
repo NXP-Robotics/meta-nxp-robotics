@@ -1,14 +1,14 @@
-From 9009645aea9a1665a780bab9da80029c8a02684d Mon Sep 17 00:00:00 2001
+From 039a7f1b0178a29d24c1169d806f50c7414779fa Mon Sep 17 00:00:00 2001
 From: Peter van der Perk <peter.vanderperk@nxp.com>
-Date: Fri, 12 Jun 2026 12:24:02 +0200
+Date: Mon, 5 Oct 2026 15:16:48 +0200
 Subject: [PATCH 20/22] pseudo: Critical chroot readlink fix
 
 ---
- pseudo_util.c | 13 +++++++++----
- 1 file changed, 9 insertions(+), 4 deletions(-)
+ pseudo_util.c | 15 ++++++++++-----
+ 1 file changed, 10 insertions(+), 5 deletions(-)
 
 diff --git a/pseudo_util.c b/pseudo_util.c
-index 874b83f..e12e393 100644
+index 307d33f..566b247 100644
 --- a/pseudo_util.c
 +++ b/pseudo_util.c
 @@ -723,8 +723,9 @@ pseudo_append_element(char *newpath, char *root, size_t allocated, char **pcurre
@@ -22,10 +22,10 @@ index 874b83f..e12e393 100644
  			if (linklen == -1) {
  				pseudo_debug(PDBGF_PATH, "uh-oh!  '%s' seems to be a symlink, but I can't read it.  Ignoring.\n", newpath);
  				*pcurrent = current;
-@@ -734,7 +735,13 @@ pseudo_append_element(char *newpath, char *root, size_t allocated, char **pcurre
- 			linkbuf[linklen] = '\0';
+@@ -735,7 +736,13 @@ pseudo_append_element(char *newpath, char *root, size_t allocated, char **pcurre
  			/* absolute symlink means go back to root */
  			if (*linkbuf == '/') {
+ 				size_t rootlen = root - newpath;
 -				current = root;
 +				// We don't really go back to root.
 +				// If we work with chroot enabled
@@ -34,10 +34,19 @@ index 874b83f..e12e393 100644
 +				// the enabled functions return the full
 +				// host path.
 +				current = (readlinkp) ? newpath : root;
- 			} else {
- #ifdef PSEUDO_PORT_LINUX
- 				if (is_proc) {
-@@ -881,8 +888,6 @@ pseudo_fix_path(const char *base, const char *path, size_t rootlen, size_t basel
+ 				/* If we're in a chroot (rootlen > 0) and the
+ 				 * symlink target starts with the chroot prefix,
+ 				 * strip it.  This happens when symlinkat expanded
+@@ -743,7 +750,7 @@ pseudo_append_element(char *newpath, char *root, size_t allocated, char **pcurre
+ 				 * on disk; without stripping, we'd double-apply
+ 				 * the chroot prefix during resolution.
+ 				 */
+-				if (rootlen > 0 && (size_t)linklen > rootlen &&
++				if (!readlinkp && rootlen > 0 && (size_t)linklen > rootlen &&
+ 				    !memcmp(linkbuf, newpath, rootlen) &&
+ 				    (linkbuf[rootlen] == '/' || linkbuf[rootlen] == '\0')) {
+ 					memmove(linkbuf, linkbuf + rootlen, linklen - rootlen + 1);
+@@ -895,8 +902,6 @@ pseudo_fix_path(const char *base, const char *path, size_t rootlen, size_t basel
  	char *effective_root;
  	int trailing_slash = 0;
  	
@@ -47,5 +56,5 @@ index 874b83f..e12e393 100644
  		pseudo_diag("can't fix empty path.\n");
  		return 0;
 -- 
-2.34.1
+2.43.0
 
