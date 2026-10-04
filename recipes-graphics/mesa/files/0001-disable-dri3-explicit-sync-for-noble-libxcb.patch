@@ -1,5 +1,6 @@
+From a5071699e9212d3fbd874650fbf30ed70e0d149e Mon Sep 17 00:00:00 2001
 From: meta-nxp-mr <peter@navq.local>
-Date: Thu, 26 Jun 2026 00:00:00 +0000
+Date: Fri, 26 Jun 2026 00:00:00 +0000
 Subject: [PATCH] meson: disable DRI3 explicit sync to match noble libxcb 1.15
 
 The Yocto sysroot ships libxcb/xcb-proto 1.17, so Mesa enables its DRI3 1.4
@@ -14,10 +15,15 @@ to the non-explicit-sync DRI3/Present path.
 
 Upstream-Status: Inappropriate [BSP runtime-ABI workaround for Ubuntu-rootfs trick]
 ---
---- a/meson.build	2026-06-26 10:28:46.638851464 +0200
-+++ b/meson.build	2026-06-26 10:28:46.654851574 +0200
-@@ -2175,7 +2175,12 @@
-   if with_dri_platform == 'drm'
+ meson.build | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/meson.build b/meson.build
+index d6e3a8bea26..d0106aab710 100644
+--- a/meson.build
++++ b/meson.build
+@@ -2338,7 +2338,12 @@ if with_platform_x11
+   if with_dri_platform == 'drm' or with_dri_platform == 'pseudo-drm'
      dep_xcb_dri3 = dependency('xcb-dri3', version : dep_xcb_dri3_version)
      dep_xcb_present = dependency('xcb-present', version : dep_xcb_present_version)
 -    if (dep_xcb_dri3.version().version_compare('>= 1.17') and
