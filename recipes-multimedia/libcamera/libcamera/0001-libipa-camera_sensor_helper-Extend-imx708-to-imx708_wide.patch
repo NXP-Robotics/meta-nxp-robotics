@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From b3b7962f65bb44334f5542b04cea3deeb0c2016f Mon Sep 17 00:00:00 2001
 From: NXP-MR <meta-nxp-mr@nxp.com>
 Date: Thu, 23 Jul 2026 15:54:05 +0200
 Subject: [PATCH] libipa: camera_sensor_helper: Extend imx708 to imx708_wide
@@ -26,12 +26,12 @@ Signed-off-by: NXP-MR <meta-nxp-mr@nxp.com>
  1 file changed, 5 insertions(+)
 
 diff --git a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sensor_helper.cpp
-index e3e3e5355..f00000000 100644
+index 9457d62b..b0b27ca0 100644
 --- a/src/ipa/libipa/camera_sensor_helper.cpp
 +++ b/src/ipa/libipa/camera_sensor_helper.cpp
-@@ -653,6 +653,11 @@ public:
+@@ -688,6 +688,11 @@ public:
  };
- REGISTER_CAMERA_SENSOR_HELPER("imx708", CameraSensorHelperImx708)
+ REGISTER_CAMERA_SENSOR_HELPER("ov08x40", CameraSensorHelperOv08x40)
  
 +class CameraSensorHelperImx708Wide : public CameraSensorHelperImx708
 +{
@@ -41,5 +41,3 @@ index e3e3e5355..f00000000 100644
  class CameraSensorHelperOv2685 : public CameraSensorHelper
  {
  public:
--- 
-2.34.1

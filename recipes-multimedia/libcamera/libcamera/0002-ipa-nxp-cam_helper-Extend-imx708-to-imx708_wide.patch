@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From e6dfe51a54dfb0ae81ab5a52d65cb131bfa8717e Mon Sep 17 00:00:00 2001
 From: NXP-MR <meta-nxp-mr@nxp.com>
 Date: Thu, 23 Jul 2026 16:40:00 +0200
 Subject: [PATCH] ipa: nxp: cam_helper: Extend imx708 to imx708_wide
@@ -27,7 +27,7 @@ Signed-off-by: NXP-MR <meta-nxp-mr@nxp.com>
  1 file changed, 10 insertions(+)
 
 diff --git a/src/ipa/nxp/cam_helper/camera_helper_imx708.cpp b/src/ipa/nxp/cam_helper/camera_helper_imx708.cpp
-index 90edeb2..431adba 100644
+index 90edeb2b..431adbad 100644
 --- a/src/ipa/nxp/cam_helper/camera_helper_imx708.cpp
 +++ b/src/ipa/nxp/cam_helper/camera_helper_imx708.cpp
 @@ -32,6 +32,16 @@ double CameraHelperImx708::gain(uint32_t gainCode) const
@@ -47,5 +47,3 @@ index 90edeb2..431adba 100644
  } /* namespace nxp */
  
  } /* namespace libcamera */
--- 
-2.34.1

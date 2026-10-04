@@ -1,4 +1,4 @@
-From c833adf2af7f0be7f04aadaac7f30203456374e7 Mon Sep 17 00:00:00 2001
+From 6481d4e66a48bb5fa4d7b9323f27d191edef1cf2 Mon Sep 17 00:00:00 2001
 From: Iuliana Boncu <adriana-iuliana.boncu@nxp.com>
 Date: Thu, 3 Sep 2026 15:28:35 +0300
 Subject: [PATCH] Add imx477 libcamera
@@ -93,7 +93,7 @@ index 0c699318..f853bcac 100644
 
 diff --git a/src/ipa/nxp/neo/data/imx477.yaml b/src/ipa/nxp/neo/data/imx477.yaml
 new file mode 100644
-index 00000000..a9b615cb
+index 00000000..15d772aa
 --- /dev/null
 +++ b/src/ipa/nxp/neo/data/imx477.yaml
 @@ -0,0 +1,78 @@
@@ -176,7 +176,7 @@ index 00000000..a9b615cb
 +      ]
 +...
 diff --git a/src/ipa/nxp/neo/data/meson.build b/src/ipa/nxp/neo/data/meson.build
-index abb7e397..57d16d0c 100644
+index ebea49ea..0e0233d1 100644
 --- a/src/ipa/nxp/neo/data/meson.build
 +++ b/src/ipa/nxp/neo/data/meson.build
 @@ -10,6 +10,7 @@ conf_files = files([

@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 9cac892a2ea9f2023ff1e3e1c6a17111dd4ef0d0 Mon Sep 17 00:00:00 2001
 From: NXP-MR <meta-nxp-mr@nxp.com>
 Date: Thu, 23 Jul 2026 17:30:00 +0200
 Subject: [PATCH] gstreamer: Add orientation property to libcamerasrc
@@ -32,6 +32,11 @@ Upstream-Status: Pending
 
 Signed-off-by: NXP-MR <meta-nxp-mr@nxp.com>
 ---
+ src/gstreamer/gstlibcamerasrc.cpp | 52 +++++++++++++++++++++++++++++++
+ 1 file changed, 52 insertions(+)
+
+diff --git a/src/gstreamer/gstlibcamerasrc.cpp b/src/gstreamer/gstlibcamerasrc.cpp
+index 9061f916..9d9f4226 100644
 --- a/src/gstreamer/gstlibcamerasrc.cpp
 +++ b/src/gstreamer/gstlibcamerasrc.cpp
 @@ -30,6 +30,7 @@
@@ -42,7 +47,7 @@ Signed-off-by: NXP-MR <meta-nxp-mr@nxp.com>
  
  #include <gst/base/base.h>
  
-@@ -142,6 +143,7 @@
+@@ -143,6 +144,7 @@ struct _GstLibcameraSrc {
  
  	gchar *camera_name;
  	GstStructure *sensor_config;
@@ -50,7 +55,7 @@ Signed-off-by: NXP-MR <meta-nxp-mr@nxp.com>
  
  	std::atomic<GstEvent *> pending_eos;
  
-@@ -154,9 +156,38 @@
+@@ -155,9 +157,38 @@ enum {
  	PROP_0,
  	PROP_CAMERA_NAME,
  	PROP_SENSOR_CONFIG,
@@ -89,7 +94,7 @@ Signed-off-by: NXP-MR <meta-nxp-mr@nxp.com>
  static void gst_libcamera_src_child_proxy_init(gpointer g_iface,
  					       gpointer iface_data);
  
-@@ -848,6 +879,9 @@
+@@ -849,6 +880,9 @@ gst_libcamera_src_task_enter(GstTask *task, [[maybe_unused]] GThread *thread,
  	}
  	g_assert(state->config_->size() == state->srcpads_.size());
  
@@ -99,7 +104,7 @@ Signed-off-by: NXP-MR <meta-nxp-mr@nxp.com>
  	/* Apply optional sensor configuration. */
  	if (self->sensor_config) {
  		gint w = 0, h = 0, depth = 0;
-@@ -989,6 +1023,9 @@
+@@ -990,6 +1024,9 @@ gst_libcamera_src_set_property(GObject *object, guint prop_id,
  		g_clear_pointer(&self->sensor_config, gst_structure_free);
  		self->sensor_config = (GstStructure *)g_value_dup_boxed(value);
  		break;
@@ -109,7 +114,7 @@ Signed-off-by: NXP-MR <meta-nxp-mr@nxp.com>
  	default:
  		if (!state->controls_.setProperty(prop_id - PROP_LAST, value, pspec))
  			G_OBJECT_WARN_INVALID_PROPERTY_ID(object, prop_id, pspec);
-@@ -1011,6 +1048,9 @@
+@@ -1012,6 +1049,9 @@ gst_libcamera_src_get_property(GObject *object, guint prop_id, GValue *value,
  	case PROP_SENSOR_CONFIG:
  		g_value_set_boxed(value, self->sensor_config);
  		break;
@@ -119,7 +124,7 @@ Signed-off-by: NXP-MR <meta-nxp-mr@nxp.com>
  	default:
  		if (!state->controls_.getProperty(prop_id - PROP_LAST, value, pspec))
  			G_OBJECT_WARN_INVALID_PROPERTY_ID(object, prop_id, pspec);
-@@ -1235,6 +1275,18 @@
+@@ -1236,6 +1276,18 @@ gst_libcamera_src_class_init(GstLibcameraSrcClass *klass)
  						| G_PARAM_STATIC_STRINGS));
  	g_object_class_install_property(object_class, PROP_SENSOR_CONFIG, spec);
  
@@ -138,6 +143,3 @@ Signed-off-by: NXP-MR <meta-nxp-mr@nxp.com>
  	GstCameraControls::installProperties(object_class, PROP_LAST);
  }
  
--- 
-2.34.1
-
