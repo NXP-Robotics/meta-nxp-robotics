@@ -81,6 +81,7 @@ APTGET_EXTRA_PACKAGES += "\
 	parted \
         tcpdump \
         iperf3 \
+	xterm \
 "
 
 ##############################################################################
@@ -137,9 +138,20 @@ remove_pwd_lock () {
     rm -f ${IMAGE_ROOTFS}/etc/.pwd.lock || true
 }
 
+# Run resize silently on every interactive shell to sync terminal size
+append_resize_to_bashrc() {
+    echo 'resize >/dev/null 2>&1' >> ${IMAGE_ROOTFS}/root/.bashrc
+    if [ -f ${IMAGE_ROOTFS}/etc/skel/.bashrc ]; then
+        echo 'resize >/dev/null 2>&1' >> ${IMAGE_ROOTFS}/etc/skel/.bashrc
+    fi
+    for bashrc in ${IMAGE_ROOTFS}/home/*/.bashrc; do
+        [ -f "$bashrc" ] && echo 'resize >/dev/null 2>&1' >> "$bashrc"
+    done
+}
+
 PACKAGE_EXCLUDE = "libgles3-imx-dev libegl-imx-dev libc6-dev"
 
-ROOTFS_POSTPROCESS_COMMAND += "write_build_info_to_rootfs;remove_pwd_lock;"
+ROOTFS_POSTPROCESS_COMMAND += "write_build_info_to_rootfs;remove_pwd_lock;append_resize_to_bashrc;"
 
 write_build_info_to_rootfs() {
     echo "Generating build info..."
