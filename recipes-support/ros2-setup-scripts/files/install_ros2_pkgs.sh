@@ -7,13 +7,16 @@
 # environment setup (see install_ros2_base and install_ros2_env).
 #
 # USAGE:
-#   install_ros2_pkgs [-i] [--all-px4-msgs] [-h]
+#   install_ros2_pkgs [-i] [-l] [--all-px4-msgs] [-h]
 #
 #   (no flags)  Non-interactive: install all packages unattended at their
-#               latest upstream versions.
+#               fixed versions.
 #   -i          Interactive: prompt [Y/n] before each package
+#   -l          Latest: install latest upstream packages (ignores fixed versions)
 #   --all-px4-msgs  Build every px4_msgs message instead of the T1 subset
 #   -h          Show this help and exit
+#
+#   Flags can be combined, e.g.: install_ros2_pkgs -i -l
 #
 set -eEuo pipefail
 trap 'printf "\nERROR: Installation aborted at line %s. Fix the issue above and\n\
@@ -24,19 +27,21 @@ re-run the script.\nTip: use -i for step-by-step control (prompt before each ste
 # Package lookup table (single source of truth).
 #
 # To add a package:
-#   1. Add a ROS2PKG_<ID>_* block below (NAME, INSTALL, REPORT, USAGE).
+#   1. Add a ROS2PKG_<ID>_* block below (NAME, VERSION, INSTALL, REPORT, USAGE).
 #   2. Append <ID> to ROS2PKG_IDS.
 #   3. For a standard apt package, set INSTALL="pkg_install_apt". For a
 #      non-standard install (e.g. git clone + colcon), add a bespoke
 #      pkg_install_<id> function and point INSTALL at it.
 #
 #   NAME    - package / clone identifier
+#   VERSION - fixed version (override by exporting ROS2PKG_<ID>_VERSION)
 #   INSTALL - install function for this package (pkg_install_apt or a bespoke one)
 #   REPORT  - command that prints the installed version
 #   USAGE   - post-install tip (\n for multiple lines)
 # ============================================================================
-# demo-nodes-cpp: ROS2 demo nodes (talker/listener) -- functional smoke test
+# demo-nodes-cpp: ROS2 demo nodes (talker/listener) — functional smoke test
 ROS2PKG_DEMO_NODES_CPP_NAME="ros-jazzy-demo-nodes-cpp"
+ROS2PKG_DEMO_NODES_CPP_VERSION="${ROS2PKG_DEMO_NODES_CPP_VERSION:-0.33.11-1noble.20260902.155219}"
 ROS2PKG_DEMO_NODES_CPP_INSTALL="pkg_install_apt"
 ROS2PKG_DEMO_NODES_CPP_REPORT="dpkg-query -W -f='\${Version}' ros-jazzy-demo-nodes-cpp"
 ROS2PKG_DEMO_NODES_CPP_REPORT+=" 2>/dev/null || echo '<not found>'"
@@ -47,6 +52,7 @@ ROS2PKG_DEMO_NODES_CPP_USAGE+="\n  ros2 run demo_nodes_cpp listener"
 
 # rosbag2: record and play back ROS2 topics
 ROS2PKG_ROSBAG2_NAME="ros-jazzy-rosbag2"
+ROS2PKG_ROSBAG2_VERSION="${ROS2PKG_ROSBAG2_VERSION:-0.26.11-1noble.20260903.023557}"
 ROS2PKG_ROSBAG2_INSTALL="pkg_install_apt"
 ROS2PKG_ROSBAG2_REPORT="dpkg-query -W -f='\${Version}' ros-jazzy-rosbag2"
 ROS2PKG_ROSBAG2_REPORT+=" 2>/dev/null || echo '<not found>'"
@@ -56,11 +62,15 @@ ROS2PKG_ROSBAG2_USAGE+="\n  ros2 bag play <bag>"
 
 # px4_msgs: PX4 uORB message definitions
 ROS2PKG_PX4_MSGS_NAME="px4_msgs"
+ROS2PKG_PX4_MSGS_VERSION="${ROS2PKG_PX4_MSGS_VERSION:-release/1.17}"
 ROS2PKG_PX4_MSGS_INSTALL="pkg_install_px4_msgs"
 ROS2PKG_PX4_MSGS_REPORT="git -C \"\$HOME/ros2_ws/src/px4_msgs\" rev-parse --abbrev-ref HEAD"
 ROS2PKG_PX4_MSGS_REPORT+=" 2>/dev/null || echo '<not found>'"
 ROS2PKG_PX4_MSGS_USAGE="Source the workspace overlay before use:"
 ROS2PKG_PX4_MSGS_USAGE+="\n  source ~/ros2_ws/install/setup.bash"
+
+# --- ROS distro -------------------------------------------------------------
+ROS_DISTRO_NAME="jazzy"
 
 # Ordered list of package ids to process (one <ID> per ROS2PKG_<ID>_* block above).
 ROS2PKG_IDS=(
@@ -92,30 +102,35 @@ pkg_id_by_name() {
 
 # --- Flags & package selection ----------------------------------------------
 FLAG_INTERACTIVE="no"
+FLAG_LATEST="no"
 FLAG_ALL_PX4_MSGS="no"
 SELECTED_NAMES=()   # package names requested on the CLI (empty = all)
 
 for arg in "$@"; do
     case "$arg" in
         -i) FLAG_INTERACTIVE="yes" ;;
+        -l) FLAG_LATEST="yes" ;;
         --all-px4-msgs) FLAG_ALL_PX4_MSGS="yes" ;;
         -h)
-            printf 'Usage: install_ros2_pkgs [-i] [--all-px4-msgs] [-h] [package ...]\n\n'
+            printf 'Usage: install_ros2_pkgs [-i] [-l] [--all-px4-msgs] [-h] [package ...]\n\n'
             printf '  (no args)   Non-interactive: install all packages unattended\n'
-            printf '              at their latest upstream versions.\n'
+            printf '              at their fixed versions.\n'
             printf '  package ... Install only the named package(s); default is all.\n'
             printf '  -i          Interactive: prompt [Y/n] before each package\n'
+            printf '  -l          Latest: install latest upstream packages\n'
+            printf '              (ignores fixed versions)\n'
             printf '  --all-px4-msgs  Build every px4_msgs message definition instead\n'
             printf '              of only those needed for the T1 usecase\n'
             printf '  -h          Show this help and exit\n\n'
-            printf 'Packages to install (latest upstream):\n'
+            printf 'Packages to install (fixed version):\n'
             for id in "${ROS2PKG_IDS[@]}"; do
-                printf '  %s\n' "$(pkg_field "$id" NAME)"
+                printf '  %-30s(%s)\n' "$(pkg_field "$id" NAME)" "$(pkg_field "$id" VERSION)"
             done
             printf '\nExamples:\n'
             printf '  install_ros2_pkgs                        # install all packages\n'
             printf '  install_ros2_pkgs ros-jazzy-rosbag2      # install only the named package\n'
             printf '  install_ros2_pkgs -i                     # prompt before each package\n'
+            printf '  install_ros2_pkgs -i -l px4_msgs         # flags and packages combine\n'
             printf '  install_ros2_pkgs --all-px4-msgs         # build all px4_msgs messages\n'
             exit 0
             ;;
@@ -149,7 +164,116 @@ if [ ! -f "$ROS_SETUP_BASH" ]; then
     exit 1
 fi
 
+# -l: fixed versions are ignored
+if [ "$FLAG_LATEST" = "yes" ]; then
+    printf -- 'WARNING: -l (latest) specified, latest upstream packages will be installed\n'
+    printf -- '         (ignoring the fixed ROS2PKG_*_VERSION versions).\n'
+fi
+
 INSTALLED_IDS=()   # packages installed this run (populated on success; used by report/usage)
+
+# --- apt_install_fixed <package> <fixed-version> ----------------------------
+# Install <package>=<fixed-version> from packages.ros.org.
+# If the version is not found there, fall back to the first snapshot on
+# snapshots.ros.org on or after the build date embedded in the version string.
+# Snapshots are frozen copies of packages.ros.org, so the first snapshot on or
+# after the build date is guaranteed to contain the version.
+# ros2.sources is backed up before and restored after -- no lasting side effects.
+# --allow-downgrades is used so the install succeeds even when a newer version
+# is already present (e.g. after a previous -l run).
+# The -l (latest) flag never calls this function.
+apt_install_fixed() {
+    local package="$1" fixed_version="$2" apt_output apt_rc ros2_sources build_date
+    local build_date_fmt snapshot_date snapshot_url codename
+
+    # Try normal install. Silence the ERR trap for this block: with -E
+    # (errtrace) the trap fires inside the $() subshell on non-zero exit.
+    # Version-not-found is an expected, handled condition -- not a fatal error.
+    trap '' ERR; set +e
+    apt_output="$(sudo apt install -y "${package}=${fixed_version}" 2>&1)"
+    apt_rc=$?
+    set -e; trap 'printf "\nERROR: Installation aborted at line %s. Fix the issue above and\n\
+re-run the script.\nTip: use -i for step-by-step control (prompt before each step).\n" \
+"$LINENO"' ERR
+
+    if [ "$apt_rc" -eq 0 ]; then printf '%s\n' "$apt_output"; return 0; fi
+
+    # Abort on any failure other than "version not found".
+    if ! printf '%s' "$apt_output" | grep -qi "was not found"; then
+        printf '%s\n' "$apt_output"
+        printf '\nERROR: apt install failed (not a version-not-found error). Aborting.\n'
+        return 1
+    fi
+
+    printf '%s\n' "$apt_output"
+    printf '\nWARNING: Version %s not found on packages.ros.org; trying snapshots.ros.org.\n' \
+        "$fixed_version"
+
+    # Locate and back up the ros2 sources file.
+    ros2_sources="$(find /etc/apt/sources.list.d/ -name 'ros2*' -print -quit)"
+    [ -n "$ros2_sources" ] || { printf 'ERROR: ros2 sources file not found. Aborting.\n'; return 1; }
+    sudo cp "$ros2_sources" "${ros2_sources}.bak"
+
+    # Extract the 8-digit build date from the version string (e.g. 20260612)
+    # and reformat to YYYY-MM-DD for comparison with snapshot directory names.
+    build_date="$(printf '%s' "$fixed_version" | grep -oP '\d{8}(?=\.\d{6})')"
+    if [ -z "$build_date" ]; then
+        printf 'ERROR: Cannot extract build date from version %s. Aborting.\n' "$fixed_version"
+        sudo mv "${ros2_sources}.bak" "$ros2_sources"; return 1
+    fi
+    build_date_fmt="${build_date:0:4}-${build_date:4:2}-${build_date:6:2}"
+
+    # Pick the first snapshot on or after the build date. Snapshots are frozen
+    # copies of the repo, so this snapshot is guaranteed to contain the version.
+    snapshot_date="$(curl -sL "http://snapshots.ros.org/${ROS_DISTRO_NAME}/" \
+        | grep -oP '\d{4}-\d{2}-\d{2}' | sort -u \
+        | awk -v d="$build_date_fmt" '$0 >= d { print; exit }')"
+    if [ -z "$snapshot_date" ]; then
+        printf 'ERROR: No snapshot found on or after %s. Aborting.\n' "$build_date_fmt"
+        sudo mv "${ros2_sources}.bak" "$ros2_sources"; return 1
+    fi
+    printf 'Selected snapshot: %s\n' "$snapshot_date"
+
+    snapshot_url="http://snapshots.ros.org/${ROS_DISTRO_NAME}/${snapshot_date}/ubuntu"
+    codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+
+    # Temporarily replace ros2.sources with the snapshot source.
+    # Use Trusted: yes / [trusted=yes] to bypass GPG: this source is signed
+    # with a key not in the standard keyring and is removed right after install.
+    if [[ "$ros2_sources" == *.sources ]]; then
+        printf 'Types: deb\nURIs: %s\nSuites: %s\nComponents: main\nTrusted: yes\n' \
+            "$snapshot_url" "$codename" | sudo tee "$ros2_sources" > /dev/null
+    else
+        printf 'deb [trusted=yes] %s %s main\n' \
+            "$snapshot_url" "$codename" | sudo tee "$ros2_sources" > /dev/null
+    fi
+
+    # apt update + install, both with the ERR trap silenced so that any failure
+    # is caught explicitly and the backup is always restored first.
+    trap '' ERR; set +e
+    sudo apt update
+    local update_rc=$?
+    if [ "$update_rc" -ne 0 ]; then
+        set -e; trap 'printf "\nERROR: Installation aborted at line %s. Fix the issue above and\n\
+re-run the script.\nTip: use -i for step-by-step control (prompt before each step).\n" \
+"$LINENO"' ERR
+        printf 'ERROR: apt update failed for snapshot %s.\n' "$snapshot_date"
+        sudo mv "${ros2_sources}.bak" "$ros2_sources"; sudo apt update -qq || true; return 1
+    fi
+    sudo apt install -y --allow-downgrades "${package}=${fixed_version}"
+    local install_rc=$?
+    set -e; trap 'printf "\nERROR: Installation aborted at line %s. Fix the issue above and\n\
+re-run the script.\nTip: use -i for step-by-step control (prompt before each step).\n" \
+"$LINENO"' ERR
+
+    # Always restore ros2.sources and revert to the rolling source.
+    printf 'Restoring %s from backup.\n' "$ros2_sources"
+    sudo mv "${ros2_sources}.bak" "$ros2_sources"
+    sudo apt update -qq
+
+    [ "$install_rc" -eq 0 ] || { printf 'ERROR: Snapshot install failed. Aborting.\n'; return 1; }
+    printf 'SUCCESS: Installed %s=%s from snapshot %s.\n' "$package" "$fixed_version" "$snapshot_date"
+}
 
 # ============================================================================
 # Generic helpers (do not change when adding a package)
@@ -201,14 +325,24 @@ pkg_usage() {
 # ============================================================================
 
 # pkg_install_apt <ID>
-# Generic apt installer: installs NAME at the latest upstream version.
-# Use this for any package installed the standard apt way (most packages).
+# Generic apt installer: installs NAME at the fixed VERSION (with snapshot
+# fallback if the version is not on packages.ros.org) and holds it, or the
+# latest upstream when -l is given.
 pkg_install_apt() {
-    local id="$1" name
+    local id="$1" name version
     name="$(pkg_field "$id" NAME)"
+    version="$(pkg_field "$id" VERSION)"
     sudo apt update
-    sudo apt-mark unhold "$name" || true  # release any hold from a previous run
-    sudo apt install -y "$name"
+    sudo apt-mark unhold "$name" 2>/dev/null || true  # release any hold from a previous run
+    if [ "$FLAG_LATEST" = "yes" ]; then
+        # LATEST install -- no version pin, no hold, no snapshot fallback.
+        sudo apt install -y "$name"
+    else
+        # FIXED install -- uses snapshot fallback if the pinned version is
+        # no longer available on packages.ros.org.
+        apt_install_fixed "$name" "$version"
+        sudo apt-mark hold "$name"    # prevent auto-upgrade off the baseline
+    fi
 }
 
 # ============================================================================
@@ -217,35 +351,34 @@ pkg_install_apt() {
 # ============================================================================
 
 # pkg_install_px4_msgs <ID>
-# Build px4_msgs from source: queries the upstream repo for all release/*
-# branches, version-sorts them, and clones the highest one.
-# This ensures the newest maintenance release is always used without any manual
-# update to this script.  Aborts with an error if no release/* branch exists.
+# Build px4_msgs from source: fresh clone of the requested branch (VERSION),
+# then colcon build into ~/ros2_ws. With -l, clone the default branch (main).
+# The px4_msgs source is always re-cloned so the checked-out branch matches the
+# request; only src/px4_msgs is removed (the rest of the workspace is kept).
 pkg_install_px4_msgs() {
-    local id="$1" ws url dst branch
+    local id="$1" branch ws url dst
+    branch="$(pkg_field "$id" VERSION)"
     ws="${HOME}/ros2_ws"
     url="https://github.com/PX4/px4_msgs.git"
     dst="${ws}/src/px4_msgs"
-
-    # Resolve the latest release/* branch by querying the remote ref list.
-    # Branches are named release/<major>.<minor> (e.g. release/1.15);
-    # sort by version number (numeric, dot-separated) and pick the highest.
-    printf 'Detecting latest px4_msgs release branch...\n'
-    branch="$(git ls-remote --heads "$url" 'refs/heads/release/*' \
-        | awk '{print $2}' \
-        | sed 's|refs/heads/||' \
-        | sort -t/ -k2 -V \
-        | tail -n1)"
-
-    if [ -z "$branch" ]; then
-        printf 'ERROR: No release/* branch found in %s.\n' "$url"
-        return 1
-    fi
-    printf 'Using branch: %s\n' "$branch"
-
     printf 'NOTE: px4_msgs is built from source with colcon -- this may take a while.\n'
     mkdir -p "${ws}/src"
     rm -rf "$dst"
+    if [ "$FLAG_LATEST" = "yes" ]; then
+        # Resolve the latest upstream release branch (release/X.YY) from the
+        # remote rather than cloning the default branch (main), which is a
+        # development branch and not a stable release.
+        branch="$(git ls-remote --heads "$url" 'refs/heads/release/*' \
+            | awk -F'/' '{print $NF}' \
+            | sort -V \
+            | tail -1)"
+        if [ -z "$branch" ]; then
+            printf 'ERROR: Could not determine latest release branch from %s. Aborting.\n' "$url"
+            return 1
+        fi
+        printf 'Latest upstream release branch: release/%s\n' "$branch"
+        branch="release/${branch}"
+    fi
     git clone --depth 1 --branch "$branch" "$url" "$dst"
     # Build only msg/DistanceSensor and msg/Sensor*: px4_msgs globs msg/*.msg
     # and srv/*.srv, so removing the rest from the clone reduces the package.
@@ -276,12 +409,21 @@ if [ "$FLAG_INTERACTIVE" = "yes" ]; then
 else
     printf 'non-interactive'
 fi
-printf ', version: latest upstream\n'
+printf ', version: '
+if [ "$FLAG_LATEST" = "yes" ]; then
+    printf 'latest upstream packages\n'
+else
+    printf 'fixed versions\n'
+fi
 
 # Install (loop over the selected packages)
 for id in "${SELECTED_IDS[@]}"; do
     name="$(pkg_field "$id" NAME)"
-    desc="Install ${name} (latest upstream)"
+    if [ "$FLAG_LATEST" = "yes" ]; then
+        desc="Install ${name} (latest upstream)"
+    else
+        desc="Install ${name} (fixed $(pkg_field "$id" VERSION))"
+    fi
     pkg_run_install "$id" "$desc" "$(pkg_field "$id" INSTALL)"
 done
 
