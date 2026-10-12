@@ -100,6 +100,13 @@ APTGET_EXTRA_PACKAGES += "\
 	xterm \
 "
 
+# eIQ GenAI Flow prerequisites that must come from apt rather than Yocto.
+APTGET_EXTRA_PACKAGES:append:imx95-navq = " \
+	libasound2-dev \
+	espeak-ng \
+	cpufrequtils \
+"
+
 ##############################################################################
 # NOTE: We cannot install arbitrary Yocto packages as they will
 # conflict with the content of the prebuilt Desktop rootfs and pull
@@ -144,7 +151,9 @@ IMAGE_INSTALL:append:imx95-navq = " \
 	${G2D_SAMPLES} \
 	reboot-to-fastboot \
 	robotics-visionai-example \
+	eiq-genai-flow \
 	"
+
 
 # Don’t let pseudo track the transient lock file
 PSEUDO_IGNORE_PATHS:append = ",${IMAGE_ROOTFS}/etc/.pwd.lock"

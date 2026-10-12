@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Andrei Simescu <andrei.simescu@nxp.com>
+Date: Mon, 12 Oct 2026 10:40:00 +0300
+Subject: [PATCH 9/9] install.sh: prefer the distribution onnxruntime wheel
+
+The installer only searched the wheels/ folder shipped with the
+application, so the venv resolved onnxruntime from PyPI and lost
+NeutronExecutionProvider. Add /usr/share/python-wheels to --find-links
+and install the wheel found there explicitly with --no-deps --no-index
+afterwards, since --find-links alone still loses to the newer PyPI one.
+
+Upstream-Status: Pending
+Signed-off-by: Andrei Simescu <andrei.simescu@nxp.com>
+
+---
+ eiq_genai_flow/install.sh |   41 +++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 41 insertions(+)
+
+diff --git a/eiq_genai_flow/install.sh b/eiq_genai_flow/install.sh
+index 610c54d..07976f7 100755
+--- a/eiq_genai_flow/install.sh
++++ b/eiq_genai_flow/install.sh
+@@ -304,6 +304,41 @@ fi
+ 
+ 
+ 
++# Also offer the wheels the distribution provides, in particular the NXP
++# onnxruntime with the eIQ Neutron provider. Appended, not prepended, so the
++# application's own wheels/ folder keeps priority for the nxp_eiq_* packages.
++SYSTEM_WHEELS_DIR="${EIQ_GENAI_FLOW_SYSTEM_WHEELS:-/usr/share/python-wheels}"
++if [ -d "${SYSTEM_WHEELS_DIR}" ] && \
++   [ -n "$(find "${SYSTEM_WHEELS_DIR}" -maxdepth 1 -name '*.whl' -print -quit 2>/dev/null)" ]; then
++    echo "System wheels folder detected at ${SYSTEM_WHEELS_DIR}; adding it to the search path."
++    FIND_LINKS_ARGS+=(--find-links "${SYSTEM_WHEELS_DIR}")
++fi
++
++# Force the distribution onnxruntime over whatever pip resolved: --find-links
++# only widens the candidate pool, so the newer PyPI build still wins. No
++# version is hardcoded, so a BSP shipping another onnxruntime keeps working.
++install_system_onnxruntime() {
++    local pip_cmd="$1"
++    local wheel
++
++    [ -d "${SYSTEM_WHEELS_DIR}" ] || return 0
++
++    wheel=$(find "${SYSTEM_WHEELS_DIR}" -maxdepth 1 -name 'onnxruntime-*.whl' \
++        -print -quit 2>/dev/null)
++    if [ -z "${wheel}" ]; then
++        return 0
++    fi
++
++    echo ""
++    echo "Installing the distribution onnxruntime (eIQ Neutron provider):"
++    echo "  ${wheel}"
++    if ! ${pip_cmd} install --no-deps --no-index --force-reinstall "${wheel}"; then
++        echo "WARNING: could not install ${wheel}." >&2
++        echo "WARNING: onnxruntime will have no NeutronExecutionProvider," >&2
++        echo "WARNING: so the NPU will not be used." >&2
++    fi
++}
++
+ # Probe the HTTPS endpoints the install needs instead of sending ICMP: ping
+ # often lacks cap_net_raw and ICMP is commonly dropped by firewalls.
+ check_internet() {
+@@ -491,6 +526,8 @@ if [ "$SYSTEM_WIDE" = true ]; then
+         --trusted-host download.pytorch.org \
+         -e "$INSTALL_TARGET"
+ 
++    install_system_onnxruntime "$PIP_CMD"
++
+ 
+     if [ $? -eq 0 ]; then
+         echo ""
+@@ -615,6 +652,10 @@ else
+         -e "$INSTALL_TARGET"
+     PIP_EXIT_CODE=$?
+ 
++    if [ $PIP_EXIT_CODE -eq 0 ]; then
++        install_system_onnxruntime "pip"
++    fi
++
+ 
+     if [ $PIP_EXIT_CODE -eq 0 ]; then
+         echo ""
+-- 
+2.53.0

@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Copyright 2026 NXP
+#
+# NXP Proprietary. This software is owned or controlled by NXP
+# and may only be used strictly in accordance with the applicable license terms.
+# By expressly accepting such terms or by downloading, installing, activating
+# and/or otherwise using the software, you are agreeing that you have read, and
+# that you agree to comply with and are bound by, such license terms.
+# If you do not agree to be bound by the applicable license terms, then you may
+# not retain, install, activate or otherwise use the software.
+#
+
+set -euo pipefail
+
+TOP_DIR="${EIQ_GENAI_FLOW_TOP_DIR:-/usr/share/eiq-genai-flow}"
+APP_DIR="${TOP_DIR}/vlm"
+PROG="eiq-genai-flow-vlm"
+
+# No console script upstream; runs as a module.
+ENTRY_MODULE="vlm"
+
+# VLM shares the eiq_genai_flow venv so torch is not duplicated.
+VENV="${TOP_DIR}/eiq_genai_flow/venv"
+
+PYTHON_REQ="${EIQ_GENAI_FLOW_PYTHON:-3.14}"
+
+
+if [ ! -x "${VENV}/bin/python" ]; then
+    echo "${PROG}: the shared Python environment does not exist yet." >&2
+    echo "${PROG}: VLM installs into the eiq_genai_flow venv, so create that" >&2
+    echo "${PROG}: first:" >&2
+    echo "" >&2
+    echo "    sudo ${TOP_DIR}/eiq_genai_flow/install.sh --venv --python ${PYTHON_REQ}" >&2
+    echo "    sudo ${APP_DIR}/install.sh" >&2
+    echo "" >&2
+    echo "${PROG}: See ${APP_DIR}/README.md" >&2
+    exit 1
+fi
+
+if ! "${VENV}/bin/python" -c "import ${ENTRY_MODULE}" 2>/dev/null; then
+    if [ ! -x "${APP_DIR}/install.sh" ]; then
+        echo "${PROG}: ${APP_DIR}/install.sh is missing; the package looks" >&2
+        echo "${PROG}: incomplete. Reinstall eiq-genai-flow." >&2
+        exit 1
+    fi
+
+    # The venv lives under /usr/share, so installing into it needs root.
+    if [ "$(id -u)" -ne 0 ]; then
+        echo "${PROG}: not set up yet -- VLM must be installed into the" >&2
+        echo "${PROG}: shared Python environment once before first use. Run:" >&2
+        echo "" >&2
+        echo "    sudo ${APP_DIR}/install.sh" >&2
+        echo "" >&2
+        echo "${PROG}: this downloads torchvision and the remaining" >&2
+        echo "${PROG}: dependencies from PyPI, so the board needs network" >&2
+        echo "${PROG}: access for that one step." >&2
+        echo "${PROG}: See ${APP_DIR}/README.md" >&2
+        exit 1
+    fi
+
+    echo "${PROG}: first run -- installing VLM into ${VENV}." >&2
+    VIRTUAL_ENV="${VENV}" PATH="${VENV}/bin:${PATH}" "${APP_DIR}/install.sh" || {
+        echo "${PROG}: environment setup failed (see output above)." >&2
+        exit 1
+    }
+fi
+
+cd "${APP_DIR}"
+exec "${VENV}/bin/python" -m "${ENTRY_MODULE}" "$@"

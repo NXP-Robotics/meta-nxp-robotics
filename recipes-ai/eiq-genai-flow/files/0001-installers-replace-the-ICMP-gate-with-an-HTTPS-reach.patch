@@ -1,0 +1,110 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Andrei Simescu <andrei.simescu@nxp.com>
+Date: Tue, 29 Sep 2026 17:49:04 +0300
+Subject: [PATCH 1/9] installers: replace the ICMP gate with an HTTPS reachability
+ probe
+
+Both install.sh scripts gated the installation on "ping 8.8.8.8", which
+fails on the MR-NavQ95 rootfs because /usr/bin/ping lacks cap_net_raw,
+and misfires anywhere ICMP is filtered. Probe the HTTPS endpoints the
+install actually needs instead, with a wget fallback. Also define the
+missing manual_date_instructions helper used by vlm/install.sh.
+
+Upstream-Status: Pending
+Signed-off-by: Andrei Simescu <andrei.simescu@nxp.com>
+
+---
+ eiq_genai_flow/install.sh |   23 +++++++++++++++++++++--
+ vlm/install.sh            |   34 ++++++++++++++++++++++++++++++++--
+ 2 files changed, 53 insertions(+), 4 deletions(-)
+
+diff --git a/eiq_genai_flow/install.sh b/eiq_genai_flow/install.sh
+index 42ebf47..a0eef99 100755
+--- a/eiq_genai_flow/install.sh
++++ b/eiq_genai_flow/install.sh
+@@ -278,13 +278,32 @@ fi
+ 
+ 
+ 
+-# Check for internet connectivity by pinging a reliable server
+-if ! ping -c 1 -W 2 8.8.8.8 > /dev/null 2>&1; then
++# Probe the HTTPS endpoints the install needs instead of sending ICMP: ping
++# often lacks cap_net_raw and ICMP is commonly dropped by firewalls.
++check_internet() {
++    local url
++    for url in "https://pypi.org/simple/" "https://download.pytorch.org/whl/cpu"; do
++        if command -v curl &> /dev/null; then
++            if curl -sSf --max-time 10 -o /dev/null "$url" 2>/dev/null; then
++                return 0
++            fi
++        elif command -v wget &> /dev/null; then
++            if wget -q --timeout=10 --tries=1 -O /dev/null "$url" 2>/dev/null; then
++                return 0
++            fi
++        fi
++    done
++    return 1
++}
++
++if ! check_internet; then
+     echo "ERROR: No internet connection detected."
++    echo "Could not reach https://pypi.org or https://download.pytorch.org."
+     echo "Please connect the device to install required packages."
+     exit 1
+ fi
+ 
++
+ # Set the date unless --skip-date is provided
+ if [ "$SKIP_DATE_SETTING" = false ]; then
+     if command -v timedatectl &> /dev/null; then
+diff --git a/vlm/install.sh b/vlm/install.sh
+index e340cdb..85768af 100755
+--- a/vlm/install.sh
++++ b/vlm/install.sh
+@@ -41,14 +41,44 @@ install_torch_cpu() {
+     fi
+ }
+ 
+-# Check for internet connectivity by pinging a reliable server
+-if ! ping -c 1 -W 2 8.8.8.8 > /dev/null 2>&1; then
++# Print the manual date instructions. The timedatectl error path below calls
++# this helper, but upstream never defined it.
++manual_date_instructions() {
++    echo "---------------------------------------------"
++    echo "The date and time cannot be set automatically."
++    echo "To set the date manually, use the following command:"
++    echo "sudo date -s 'YYYY-MM-DD HH:MM:SS'"
++    echo "For example: date -s '2025-10-09 12:34:56'"
++    echo "---------------------------------------------"
++}
++
++# Probe the HTTPS endpoints the install needs instead of sending ICMP: ping
++# often lacks cap_net_raw and ICMP is commonly dropped by firewalls.
++check_internet() {
++    local url
++    for url in "https://pypi.org/simple/" "https://download.pytorch.org/whl/cpu"; do
++        if command -v curl &> /dev/null; then
++            if curl -sSf --max-time 10 -o /dev/null "$url" 2>/dev/null; then
++                return 0
++            fi
++        elif command -v wget &> /dev/null; then
++            if wget -q --timeout=10 --tries=1 -O /dev/null "$url" 2>/dev/null; then
++                return 0
++            fi
++        fi
++    done
++    return 1
++}
++
++if ! check_internet; then
+     echo "ERROR: No internet connection detected."
++    echo "Could not reach https://pypi.org or https://download.pytorch.org."
+     echo "Please connect the device to install required packages."
+     exit 1
+ fi
+ 
+ 
++
+ # Set the date unless --skip-date is provided
+ 
+ if command -v timedatectl &> /dev/null; then
