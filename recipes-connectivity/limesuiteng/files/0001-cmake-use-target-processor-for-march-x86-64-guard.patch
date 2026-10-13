@@ -1,0 +1,29 @@
+From: Yocto BSP <bsp@nxp.com>
+Date: Mon, 1 Jan 2024 00:00:00 +0000
+Subject: [PATCH] cmake: gate -march=x86-64 on target processor, not host
+
+The top-level CMakeLists.txt limits CPU extensions by adding
+-march=x86-64, but it tests CMAKE_HOST_SYSTEM_PROCESSOR (the build
+machine). When cross-compiling (e.g. aarch64 target on an x86_64 build
+host) this injects -march=x86-64 into the aarch64 cross compiler, which
+rejects it. Use CMAKE_SYSTEM_PROCESSOR (the target) instead so the flag
+is only applied for genuine x86_64 targets.
+
+Upstream-Status: Pending
+---
+ CMakeLists.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 0000000..0000001 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -111,7 +111,7 @@
+         add_compile_options($<$<NOT:$<CONFIG:Debug>>:-fno-caller-saves>)
+     endif()
+
+-    if(CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "x86_64") # limit CPU extensions usage to generate portable binaries
++    if(CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64") # limit CPU extensions usage to generate portable binaries
+         add_compile_options(-march=x86-64)
+     endif()
+ endif()

@@ -1,0 +1,9 @@
+# Kbuild for the LimeSuiteNG limepcie out-of-tree kernel module.
+# The upstream build normally generates this file via CMake/DKMS; for the
+# Yocto module class we provide a static Kbuild that compiles the PCIe core
+# and the limeuart sources into a single limepcie.ko.
+ccflags-y += -Wno-declaration-after-statement
+ccflags-y += -std=gnu11
+
+obj-m := limepcie.o
+limepcie-y := limepcie_core.o limeuart.o

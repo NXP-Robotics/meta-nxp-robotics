@@ -1,0 +1,21 @@
+# Kbuild for the LimeSuiteNG la9310_limesdr out-of-tree kernel modules.
+# Upstream generates this via CMake/DKMS; for the Yocto module class we
+# provide a static Kbuild that builds both the main LA9310 driver and the
+# companion UART module.
+ccflags-y += -I$(src)/common_headers
+
+obj-m := la9310_limesdr.o la9310_uart_module.o
+
+la9310_limesdr-y := \
+	la9310_softirq.o \
+	la9310_sysfs.o \
+	la9310_firmware.o \
+	la9310_limesdr_module.o \
+	la9310_base.o \
+	la9310_vspa.o \
+	la9310_pci.o \
+	la9310_ioctl.o \
+	la9310_limesdr_device.o \
+	la9310_character_device.o
+
+la9310_uart_module-y := la9310_uart.o

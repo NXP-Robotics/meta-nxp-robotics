@@ -1,0 +1,27 @@
+From: Yocto BSP <bsp@nxp.com>
+Date: Mon, 1 Jan 2024 00:00:00 +0000
+Subject: [PATCH] streaming: drop -march=native from samplesConversionPerfTest
+
+The samplesConversionPerfTest helper hardcodes -march=native, which the
+aarch64 cross compiler cannot resolve (it has no notion of the build
+host "native" CPU) and errors out with "unknown value 'native' for
+'-march'". Remove the flag so the target cross-compiles; the toolchain
+already supplies the correct -march for the target.
+
+Upstream-Status: Pending
+---
+ src/streaming/CMakeLists.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/streaming/CMakeLists.txt b/src/streaming/CMakeLists.txt
+index 998ae94..e3b9a4c 100644
+--- a/src/streaming/CMakeLists.txt
++++ b/src/streaming/CMakeLists.txt
+@@ -5,6 +5,6 @@ target_sources(
+ add_executable(samplesConversionPerfTest main.cpp samplesConversion.cpp)
+ target_link_libraries(samplesConversionPerfTest limesuiteng)
+ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+-    target_compile_options(samplesConversionPerfTest PUBLIC -Wall -Wpedantic -O3 -march=native)
++    target_compile_options(samplesConversionPerfTest PUBLIC -Wall -Wpedantic -O3)
+     #target_compile_options(samplesConversionPerfTest PUBLIC -fopt-info-vec-all)
+ endif()
