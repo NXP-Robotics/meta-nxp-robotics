@@ -51,6 +51,11 @@
 #                      to automatically correct dependencies
 #   APTGET_INIT_PACKAGES - (optional) For apt to work right on arbitrary setups, some
 #                      minimum packages are needed. This is preset appropriately but may be changed.
+#   APTGET_MARK_BLACKLISTED - (optional) list of packages to blacklist (will not be installed).
+#                             Adding a package to this list also means packages depending on this
+#                             package will not be installed so use with caution. The main purpose
+#                             of this variable is to block packages provided by Yocto from being
+#                             installed by apt-get as recommendations.
 # - define function 'do_aptget_user_update' (optional) containing all custom processing that
 #          normally require to be executed under chroot (with root privileges)
 # - call function 'do_aptget_update' either directly (e.g. call it from 'do_install')
@@ -80,6 +85,7 @@ APTGET_EXTRA_PACKAGES_SERVICES_DISABLED ?= ""
 APTGET_EXTRA_PACKAGES_DESKTOP ?= ""
 APTGET_EXTRA_PACKAGES_REMOVE ?= ""
 APTGET_EXTRA_PACKAGES_MAIN ?= "0"
+APTGET_MARK_BLACKLISTED ?= ""
 
 # Parent recipes must define the path to the root filesystem to be updated
 APTGET_CHROOT_DIR ?= "${D}"
@@ -912,6 +918,16 @@ END_PPA
 		# remove the workaround
                 aptget_delete_faketool "/usr/sbin/policy-rc.d" "/__usrsbinpolicy-rc.d__"
 	fi
+
+    if [ -n "${APTGET_MARK_BLACKLISTED}" ]; then
+        mkdir -p "${APTGET_CHROOT_DIR}/etc/apt/preferences.d"
+
+        for pkg in ${APTGET_MARK_BLACKLISTED}; do
+            bbnote "Marking ${pkg} as hold"
+            printf 'Package: %s\nPin: release *\nPin-Priority: -1\n\n' "$pkg" \
+                >> "${APTGET_CHROOT_DIR}/etc/apt/preferences.d/99yocto-blacklisted"
+        done
+    fi
 
 	if [ -n "${APTGET_EXTRA_PACKAGES}" ]; then
                 aptget_run_aptget install ${APTGET_EXTRA_PACKAGES}
