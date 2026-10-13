@@ -55,7 +55,7 @@ YOCTO-DEPENDS-LIST:append = " \
     openssl openssl-conf openssl-dev elfutils \
     perl udev udev-hwdb upower util-linux-lsblk xrandr xkbcomp \
     systemd systemd-udev-rules libglib-2.0-utils ldconfig systemd-extra-utils \
-    alsa-base libao-common \
+    alsa-base libao-common wireplumber alsa-utils \
 "
 # imx-nxp-ara2 (ara240 stack, new in wrynose) RDEPENDS on the Yocto package
 # names dbus-lib and libusb1. Those are debian-renamed to libdbus-1-3 / 

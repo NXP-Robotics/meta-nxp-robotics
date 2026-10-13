@@ -73,6 +73,18 @@ IMAGE_INSTALL:append:imx95-navq = " \
 # installing it indirectly as a recommendation (or directly)
 APTGET_MARK_BLACKLISTED = "alsa-ucm-conf"
 
+IMAGE_INSTALL += "\
+    alsa-states \
+    alsa-ucm-conf \
+    "
+
+APTGET_EXTRA_PACKAGES += "\
+    alsa-utils \
+    pipewire \
+    pipewire-bin \
+    pipewire-alsa \
+    "
+
 APTGET_EXTRA_PACKAGES += "\
 	ntpdate patchelf \
 	python3-numpy \
