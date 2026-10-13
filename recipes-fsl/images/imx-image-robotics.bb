@@ -69,6 +69,10 @@ IMAGE_INSTALL:append:imx95-navq = " \
 	ros2-setup-scripts \
 	"
 
+# this package is to be provided by Yocto so keep Ubuntu from ever
+# installing it indirectly as a recommendation (or directly)
+APTGET_MARK_BLACKLISTED = "alsa-ucm-conf"
+
 APTGET_EXTRA_PACKAGES += "\
 	ntpdate patchelf \
 	python3-numpy \

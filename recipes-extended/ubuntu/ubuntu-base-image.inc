@@ -60,7 +60,7 @@ YOCTO-DEPENDS-LIST:append = " \
 "
 # imx lib conflicts
 YOCTO-DEPENDS-LIST:append = " \
-    adwaita-icon-theme-symbolic alsa-ucm-conf alsa-utils-alsactl \
+    adwaita-icon-theme-symbolic alsa-utils-alsactl \
     base-files bzip2-dev ca-certificates dbus desktop-file-utils \
     e2fsprogs-e2fsck gsettings-desktop-schemas kmod \
     libpam-runtime libgtk-3.0 libgtk-4.0 gtk+3 \
