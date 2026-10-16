@@ -11,7 +11,7 @@ SRC_URI = "${ROBOTICS_VISIONAI_EXAMPLE_SRC};branch=${SRCBRANCH}"
 ROBOTICS_VISIONAI_EXAMPLE_SRC ?= "git://git@github.com/nxp-robotics/robotics-visionai-example.git;protocol=https;user=git"
 SRCBRANCH = "robotics-0.7.0"
 
-SRCREV = "70ed8b8d530059ae2ef95c676377645564c4a2f4"
+SRCREV = "d8266802ca3ea07b6c6af47780254202e2c47de7"
 
 inherit python_setuptools_build_meta allarch
 
