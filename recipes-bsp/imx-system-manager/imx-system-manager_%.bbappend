@@ -1,5 +1,5 @@
 
-SRCBRANCH = "robotics-0.7.0"
+SRCBRANCH = "robotics-0.8.0"
 IMX_SYSTEM_MANAGER_SRC = "git://git@github.com/nxp-robotics/robotics-sm.git;protocol=https;branch=${SRCBRANCH}"
 SRCREV = "e3edb3dda88a26ef8ee2d515d0f1a740f842da2f"
 

@@ -28,7 +28,7 @@ SRC_URI:append:imx8mpnavq = " \
          file://uwb.cfg \
 "
 
-SRCBRANCH = "robotics-0.7.0"
+SRCBRANCH = "robotics-0.8.0"
 SRCREV = "d77dc7ce01bbdfde090b2866b5fc2df0de34b407"
 LINUX_IMX_SRC = "git://git@github.com/nxp-robotics/robotics-linux.git;protocol=https;branch=${SRCBRANCH}"
 SRC_URI = "${LINUX_IMX_SRC}"
