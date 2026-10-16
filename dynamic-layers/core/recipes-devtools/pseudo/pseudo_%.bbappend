@@ -32,6 +32,7 @@ SRC_URI += " \
     file://0021-pseudo-Added-dup3-support.patch \
     file://0022-pseudo-Fix-fxstatat-calls-for-non-fs-file-handles.patch \
     file://0023-pseudo-fix-posix_spawn-pseudo_exec_path-arity-and-pa.patch \
+    file://0024-pseudo-return-NULL-not-1-from-pseudo_exec_path-on-al.patch \
 "
 
 ERROR_QA:remove = "patch-status"
