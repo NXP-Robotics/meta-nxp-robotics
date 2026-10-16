@@ -67,6 +67,7 @@ IMAGE_INSTALL:append:imx95-navq = " \
 	panvk-layer \
 	enetc-vsi-handoff-mcore \
 	ros2-setup-scripts \
+	python3-yocto-sitedir \
 	"
 
 # this package is to be provided by Yocto so keep Ubuntu from ever
