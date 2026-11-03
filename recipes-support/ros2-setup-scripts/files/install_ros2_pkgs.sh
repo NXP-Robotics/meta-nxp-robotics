@@ -6,13 +6,25 @@
 # Installs a set of additional ROS2 packages on top of a ROS2 base +
 # environment setup (see install_ros2_base and install_ros2_env).
 #
+# Apt packages are installed from the board's active ROS apt source, which is
+# set by install_ros2_base. If install_ros2_base pinned ros-base from a dated
+# snapshot (snapshots.ros.org), that snapshot is already the active source and
+# all apt packages will be drawn from the same frozen sync -- no version pins
+# needed here. px4_msgs is built from source (git) and is unaffected by the
+# apt source.
+#
 # USAGE:
 #   install_ros2_pkgs [-i] [-l] [--all-px4-msgs] [-h]
 #
-#   (no flags)  Non-interactive: install all packages unattended at their
-#               fixed versions.
+#   (no flags)  Non-interactive: install all packages unattended from the
+#               board's active ROS apt source.
 #   -i          Interactive: prompt [Y/n] before each package
-#   -l          Latest: install latest upstream packages (ignores fixed versions)
+#   -l          Latest: install latest upstream apt packages from
+#               packages.ros.org, regardless of the active apt source.
+#               WARNING: if the board's ROS apt source is a dated snapshot,
+#               installing from packages.ros.org may create a mixed-sync
+#               installation. The snapshot source is restored after the install.
+#               For px4_msgs, -l clones the latest upstream release branch.
 #   --all-px4-msgs  Build every px4_msgs message instead of the T1 subset
 #   -h          Show this help and exit
 #
@@ -22,6 +34,31 @@ set -eEuo pipefail
 trap 'printf "\nERROR: Installation aborted at line %s. Fix the issue above and\n\
 re-run the script.\nTip: use -i for step-by-step control (prompt before each step).\n" \
 "$LINENO"' ERR
+
+# INT/TERM/EXIT trap for restoring the ROS apt source after a temporary switch.
+# Set _ROS2_RESTORE_BAK to the .bak path just before a temporary switch;
+# clear it after the restore completes so the trap becomes a no-op.
+# INT/TERM exit with the conventional signal exit codes so that Ctrl+C
+# terminates the script instead of letting it continue.
+_ROS2_RESTORE_BAK=""
+_ROS2_TRAPPED_SIGNAL=""
+_restore_ros2_source_on_interrupt() {
+    if [ -n "$_ROS2_RESTORE_BAK" ] && [ -f "$_ROS2_RESTORE_BAK" ]; then
+        printf '\nInterrupted: restoring ROS apt source from %s.\n' \
+            "$_ROS2_RESTORE_BAK" >&2
+        sudo mv "$_ROS2_RESTORE_BAK" "${_ROS2_RESTORE_BAK%.bak}" || true
+        sudo apt update -qq || true
+        _ROS2_RESTORE_BAK=""
+    fi
+    case "$_ROS2_TRAPPED_SIGNAL" in
+        INT)  exit 130 ;;
+        TERM) exit 143 ;;
+    esac
+    # EXIT: return so the original exit code propagates.
+}
+trap '_ROS2_TRAPPED_SIGNAL=INT;  _restore_ros2_source_on_interrupt' INT
+trap '_ROS2_TRAPPED_SIGNAL=TERM; _restore_ros2_source_on_interrupt' TERM
+trap '_ROS2_TRAPPED_SIGNAL=EXIT; _restore_ros2_source_on_interrupt' EXIT
 
 # ============================================================================
 # Package lookup table (single source of truth).
@@ -34,14 +71,15 @@ re-run the script.\nTip: use -i for step-by-step control (prompt before each ste
 #      pkg_install_<id> function and point INSTALL at it.
 #
 #   NAME    - package / clone identifier
-#   VERSION - fixed version (override by exporting ROS2PKG_<ID>_VERSION)
+#   VERSION - for apt packages: unused (installed from active apt source);
+#             for git packages: branch/tag to clone (e.g. release/1.17)
 #   INSTALL - install function for this package (pkg_install_apt or a bespoke one)
 #   REPORT  - command that prints the installed version
 #   USAGE   - post-install tip (\n for multiple lines)
 # ============================================================================
-# demo-nodes-cpp: ROS2 demo nodes (talker/listener) — functional smoke test
+# demo-nodes-cpp: ROS2 demo nodes (talker/listener) -- functional smoke test
 ROS2PKG_DEMO_NODES_CPP_NAME="ros-jazzy-demo-nodes-cpp"
-ROS2PKG_DEMO_NODES_CPP_VERSION="${ROS2PKG_DEMO_NODES_CPP_VERSION:-0.33.11-1noble.20260902.155219}"
+ROS2PKG_DEMO_NODES_CPP_VERSION=""
 ROS2PKG_DEMO_NODES_CPP_INSTALL="pkg_install_apt"
 ROS2PKG_DEMO_NODES_CPP_REPORT="dpkg-query -W -f='\${Version}' ros-jazzy-demo-nodes-cpp"
 ROS2PKG_DEMO_NODES_CPP_REPORT+=" 2>/dev/null || echo '<not found>'"
@@ -52,7 +90,7 @@ ROS2PKG_DEMO_NODES_CPP_USAGE+="\n  ros2 run demo_nodes_cpp listener"
 
 # rosbag2: record and play back ROS2 topics
 ROS2PKG_ROSBAG2_NAME="ros-jazzy-rosbag2"
-ROS2PKG_ROSBAG2_VERSION="${ROS2PKG_ROSBAG2_VERSION:-0.26.11-1noble.20260903.023557}"
+ROS2PKG_ROSBAG2_VERSION=""
 ROS2PKG_ROSBAG2_INSTALL="pkg_install_apt"
 ROS2PKG_ROSBAG2_REPORT="dpkg-query -W -f='\${Version}' ros-jazzy-rosbag2"
 ROS2PKG_ROSBAG2_REPORT+=" 2>/dev/null || echo '<not found>'"
@@ -60,7 +98,7 @@ ROS2PKG_ROSBAG2_USAGE="Record and play back topics (after sourcing your ROS2 env
 ROS2PKG_ROSBAG2_USAGE+="\n  ros2 bag record -a -o <bag>"
 ROS2PKG_ROSBAG2_USAGE+="\n  ros2 bag play <bag>"
 
-# px4_msgs: PX4 uORB message definitions
+# px4_msgs: PX4 uORB message definitions (git clone + colcon build)
 ROS2PKG_PX4_MSGS_NAME="px4_msgs"
 ROS2PKG_PX4_MSGS_VERSION="${ROS2PKG_PX4_MSGS_VERSION:-release/1.17}"
 ROS2PKG_PX4_MSGS_INSTALL="pkg_install_px4_msgs"
@@ -114,17 +152,24 @@ for arg in "$@"; do
         -h)
             printf 'Usage: install_ros2_pkgs [-i] [-l] [--all-px4-msgs] [-h] [package ...]\n\n'
             printf '  (no args)   Non-interactive: install all packages unattended\n'
-            printf '              at their fixed versions.\n'
+            printf '              from the board'"'"'s active ROS apt source.\n'
             printf '  package ... Install only the named package(s); default is all.\n'
             printf '  -i          Interactive: prompt [Y/n] before each package\n'
-            printf '  -l          Latest: install latest upstream packages\n'
-            printf '              (ignores fixed versions)\n'
+            printf '  -l          Latest: install latest upstream apt packages from\n'
+            printf '              packages.ros.org. WARNING: may create a mixed-sync\n'
+            printf '              install if the board is on a dated snapshot.\n'
+            printf '              For px4_msgs, clones the latest upstream release branch.\n'
             printf '  --all-px4-msgs  Build every px4_msgs message definition instead\n'
             printf '              of only those needed for the T1 usecase\n'
             printf '  -h          Show this help and exit\n\n'
-            printf 'Packages to install (fixed version):\n'
+            printf 'Packages:\n'
             for id in "${ROS2PKG_IDS[@]}"; do
-                printf '  %-30s(%s)\n' "$(pkg_field "$id" NAME)" "$(pkg_field "$id" VERSION)"
+                local_version="$(pkg_field "$id" VERSION)"
+                if [ -n "$local_version" ]; then
+                    printf '  %-30s(branch/tag: %s)\n' "$(pkg_field "$id" NAME)" "$local_version"
+                else
+                    printf '  %-30s(from active ROS apt source)\n' "$(pkg_field "$id" NAME)"
+                fi
             done
             printf '\nExamples:\n'
             printf '  install_ros2_pkgs                        # install all packages\n'
@@ -164,116 +209,31 @@ if [ ! -f "$ROS_SETUP_BASH" ]; then
     exit 1
 fi
 
-# -l: fixed versions are ignored
 if [ "$FLAG_LATEST" = "yes" ]; then
-    printf -- 'WARNING: -l (latest) specified, latest upstream packages will be installed\n'
-    printf -- '         (ignoring the fixed ROS2PKG_*_VERSION versions).\n'
+    # Warn only when the active source is a snapshot AND at least one selected
+    # package uses pkg_install_apt (px4_msgs is a git build; it is unaffected
+    # by the apt source and does not trigger a mixed-sync risk).
+    _warn_ros2_sources="$(find /etc/apt/sources.list.d/ \( -name 'ros2*.sources' -o -name 'ros2*.list' \) -print -quit 2>/dev/null || true)"
+    _warn_on_snapshot="no"
+    if [ -n "$_warn_ros2_sources" ] && grep -q "snapshots.ros.org" "$_warn_ros2_sources" 2>/dev/null; then
+        _warn_on_snapshot="yes"
+    fi
+    _warn_has_apt_pkg="no"
+    for _id in "${SELECTED_IDS[@]}"; do
+        if [ "$(pkg_field "$_id" INSTALL)" = "pkg_install_apt" ]; then
+            _warn_has_apt_pkg="yes"; break
+        fi
+    done
+    if [ "$_warn_on_snapshot" = "yes" ] && [ "$_warn_has_apt_pkg" = "yes" ]; then
+        printf -- 'WARNING: -l (latest) specified and the board'"'"'s ROS apt source is a dated\n'
+        printf -- '         snapshot. Installing apt packages from packages.ros.org may produce\n'
+        printf -- '         a mixed-sync installation. The snapshot source will be restored\n'
+        printf -- '         after each apt install.\n'
+    fi
+    unset _warn_ros2_sources _warn_on_snapshot _warn_has_apt_pkg _id
 fi
 
 INSTALLED_IDS=()   # packages installed this run (populated on success; used by report/usage)
-
-# --- apt_install_fixed <package> <fixed-version> ----------------------------
-# Install <package>=<fixed-version> from packages.ros.org.
-# If the version is not found there, fall back to the first snapshot on
-# snapshots.ros.org on or after the build date embedded in the version string.
-# Snapshots are frozen copies of packages.ros.org, so the first snapshot on or
-# after the build date is guaranteed to contain the version.
-# ros2.sources is backed up before and restored after -- no lasting side effects.
-# --allow-downgrades is used so the install succeeds even when a newer version
-# is already present (e.g. after a previous -l run).
-# The -l (latest) flag never calls this function.
-apt_install_fixed() {
-    local package="$1" fixed_version="$2" apt_output apt_rc ros2_sources build_date
-    local build_date_fmt snapshot_date snapshot_url codename
-
-    # Try normal install. Silence the ERR trap for this block: with -E
-    # (errtrace) the trap fires inside the $() subshell on non-zero exit.
-    # Version-not-found is an expected, handled condition -- not a fatal error.
-    trap '' ERR; set +e
-    apt_output="$(sudo apt install -y "${package}=${fixed_version}" 2>&1)"
-    apt_rc=$?
-    set -e; trap 'printf "\nERROR: Installation aborted at line %s. Fix the issue above and\n\
-re-run the script.\nTip: use -i for step-by-step control (prompt before each step).\n" \
-"$LINENO"' ERR
-
-    if [ "$apt_rc" -eq 0 ]; then printf '%s\n' "$apt_output"; return 0; fi
-
-    # Abort on any failure other than "version not found".
-    if ! printf '%s' "$apt_output" | grep -qi "was not found"; then
-        printf '%s\n' "$apt_output"
-        printf '\nERROR: apt install failed (not a version-not-found error). Aborting.\n'
-        return 1
-    fi
-
-    printf '%s\n' "$apt_output"
-    printf '\nWARNING: Version %s not found on packages.ros.org; trying snapshots.ros.org.\n' \
-        "$fixed_version"
-
-    # Locate and back up the ros2 sources file.
-    ros2_sources="$(find /etc/apt/sources.list.d/ -name 'ros2*' -print -quit)"
-    [ -n "$ros2_sources" ] || { printf 'ERROR: ros2 sources file not found. Aborting.\n'; return 1; }
-    sudo cp "$ros2_sources" "${ros2_sources}.bak"
-
-    # Extract the 8-digit build date from the version string (e.g. 20260612)
-    # and reformat to YYYY-MM-DD for comparison with snapshot directory names.
-    build_date="$(printf '%s' "$fixed_version" | grep -oP '\d{8}(?=\.\d{6})')"
-    if [ -z "$build_date" ]; then
-        printf 'ERROR: Cannot extract build date from version %s. Aborting.\n' "$fixed_version"
-        sudo mv "${ros2_sources}.bak" "$ros2_sources"; return 1
-    fi
-    build_date_fmt="${build_date:0:4}-${build_date:4:2}-${build_date:6:2}"
-
-    # Pick the first snapshot on or after the build date. Snapshots are frozen
-    # copies of the repo, so this snapshot is guaranteed to contain the version.
-    snapshot_date="$(curl -sL "http://snapshots.ros.org/${ROS_DISTRO_NAME}/" \
-        | grep -oP '\d{4}-\d{2}-\d{2}' | sort -u \
-        | awk -v d="$build_date_fmt" '$0 >= d { print; exit }')"
-    if [ -z "$snapshot_date" ]; then
-        printf 'ERROR: No snapshot found on or after %s. Aborting.\n' "$build_date_fmt"
-        sudo mv "${ros2_sources}.bak" "$ros2_sources"; return 1
-    fi
-    printf 'Selected snapshot: %s\n' "$snapshot_date"
-
-    snapshot_url="http://snapshots.ros.org/${ROS_DISTRO_NAME}/${snapshot_date}/ubuntu"
-    codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
-
-    # Temporarily replace ros2.sources with the snapshot source.
-    # Use Trusted: yes / [trusted=yes] to bypass GPG: this source is signed
-    # with a key not in the standard keyring and is removed right after install.
-    if [[ "$ros2_sources" == *.sources ]]; then
-        printf 'Types: deb\nURIs: %s\nSuites: %s\nComponents: main\nTrusted: yes\n' \
-            "$snapshot_url" "$codename" | sudo tee "$ros2_sources" > /dev/null
-    else
-        printf 'deb [trusted=yes] %s %s main\n' \
-            "$snapshot_url" "$codename" | sudo tee "$ros2_sources" > /dev/null
-    fi
-
-    # apt update + install, both with the ERR trap silenced so that any failure
-    # is caught explicitly and the backup is always restored first.
-    trap '' ERR; set +e
-    sudo apt update
-    local update_rc=$?
-    if [ "$update_rc" -ne 0 ]; then
-        set -e; trap 'printf "\nERROR: Installation aborted at line %s. Fix the issue above and\n\
-re-run the script.\nTip: use -i for step-by-step control (prompt before each step).\n" \
-"$LINENO"' ERR
-        printf 'ERROR: apt update failed for snapshot %s.\n' "$snapshot_date"
-        sudo mv "${ros2_sources}.bak" "$ros2_sources"; sudo apt update -qq || true; return 1
-    fi
-    sudo apt install -y --allow-downgrades "${package}=${fixed_version}"
-    local install_rc=$?
-    set -e; trap 'printf "\nERROR: Installation aborted at line %s. Fix the issue above and\n\
-re-run the script.\nTip: use -i for step-by-step control (prompt before each step).\n" \
-"$LINENO"' ERR
-
-    # Always restore ros2.sources and revert to the rolling source.
-    printf 'Restoring %s from backup.\n' "$ros2_sources"
-    sudo mv "${ros2_sources}.bak" "$ros2_sources"
-    sudo apt update -qq
-
-    [ "$install_rc" -eq 0 ] || { printf 'ERROR: Snapshot install failed. Aborting.\n'; return 1; }
-    printf 'SUCCESS: Installed %s=%s from snapshot %s.\n' "$package" "$fixed_version" "$snapshot_date"
-}
 
 # ============================================================================
 # Generic helpers (do not change when adding a package)
@@ -325,23 +285,83 @@ pkg_usage() {
 # ============================================================================
 
 # pkg_install_apt <ID>
-# Generic apt installer: installs NAME at the fixed VERSION (with snapshot
-# fallback if the version is not on packages.ros.org) and holds it, or the
-# latest upstream when -l is given.
+# Default (no -l): install from the board's active ROS apt source. This is the
+# same source set by install_ros2_base -- either packages.ros.org or a dated
+# frozen snapshot. Either way the package comes from the same sync as ros-base.
+#
+# With -l: install the latest package from packages.ros.org. If the active
+# source is a dated snapshot, warn the user about the mixed-sync risk,
+# temporarily switch to packages.ros.org, install, then restore the snapshot.
 pkg_install_apt() {
-    local id="$1" name version
+    local id="$1" name ros2_sources on_snapshot="no"
     name="$(pkg_field "$id" NAME)"
-    version="$(pkg_field "$id" VERSION)"
-    sudo apt update
+
+    ros2_sources="$(find /etc/apt/sources.list.d/ \( -name 'ros2*.sources' -o -name 'ros2*.list' \) -print -quit)"
+
+    # Detect whether the active ROS source is a dated snapshot.
+    if [ -n "$ros2_sources" ] && grep -q "snapshots.ros.org" "$ros2_sources" 2>/dev/null; then
+        on_snapshot="yes"
+    fi
+
     sudo apt-mark unhold "$name" 2>/dev/null || true  # release any hold from a previous run
-    if [ "$FLAG_LATEST" = "yes" ]; then
-        # LATEST install -- no version pin, no hold, no snapshot fallback.
+
+    if [ "$FLAG_LATEST" = "yes" ] && [ "$on_snapshot" = "yes" ]; then
+        # Temporarily switch to packages.ros.org, install latest, restore snapshot.
+        sudo cp "$ros2_sources" "${ros2_sources}.bak"
+        _ROS2_RESTORE_BAK="${ros2_sources}.bak"  # arm interrupt restore
+        local codename
+        codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+        if [[ "$ros2_sources" == *.sources ]]; then
+            printf 'Types: deb\nURIs: http://packages.ros.org/ros2/ubuntu\nSuites: %s\nComponents: main\nTrusted: yes\n' \
+                "$codename" | sudo tee "$ros2_sources" > /dev/null
+        else
+            printf 'deb [trusted=yes] http://packages.ros.org/ros2/ubuntu %s main\n' \
+                "$codename" | sudo tee "$ros2_sources" > /dev/null
+        fi
+
+        trap '' ERR; set +e
+        sudo apt update
+        local update_rc=$?
+        if [ "$update_rc" -ne 0 ]; then
+            set -e; trap 'printf "\nERROR: Installation aborted at line %s. Fix the issue above and\n\
+re-run the script.\nTip: use -i for step-by-step control (prompt before each step).\n" \
+"$LINENO"' ERR
+            printf 'ERROR: apt update failed; restoring snapshot source.\n'
+            sudo mv "${ros2_sources}.bak" "$ros2_sources"; sudo apt update -qq || true; return 1
+        fi
         sudo apt install -y "$name"
+        local install_rc=$?
+        set -e; trap 'printf "\nERROR: Installation aborted at line %s. Fix the issue above and\n\
+re-run the script.\nTip: use -i for step-by-step control (prompt before each step).\n" \
+"$LINENO"' ERR
+
+        # Always restore the snapshot source.
+        printf 'Restoring snapshot source %s.\n' "$ros2_sources"
+        sudo mv "${ros2_sources}.bak" "$ros2_sources"
+        _ROS2_RESTORE_BAK=""  # disarm interrupt restore
+        sudo apt update -qq
+
+        [ "$install_rc" -eq 0 ] || { printf 'ERROR: Install failed. Aborting.\n'; return 1; }
+        printf 'NOTE: The board'"'"'s ROS apt source has been restored to the snapshot.\n'
     else
-        # FIXED install -- uses snapshot fallback if the pinned version is
-        # no longer available on packages.ros.org.
-        apt_install_fixed "$name" "$version"
-        sudo apt-mark hold "$name"    # prevent auto-upgrade off the baseline
+        # DEFAULT or -l with packages.ros.org already active: install directly.
+        # For the default (no -l) path, query the exact version offered by the
+        # active source and install it explicitly so that a previous -l install
+        # is always downgraded back to the snapshot version. For the -l path
+        # when already on packages.ros.org, just install the latest normally.
+        sudo apt update
+        if [ "$FLAG_LATEST" = "yes" ]; then
+            sudo apt install -y "$name"
+        else
+            local target_version
+            target_version="$(apt-cache madison "$name" | awk 'NR==1 {print $3}')"
+            if [ -z "$target_version" ]; then
+                printf 'ERROR: Cannot determine available version of %s from active apt source.\n' "$name"
+                return 1
+            fi
+            printf 'Installing %s=%s from active ROS apt source.\n' "$name" "$target_version"
+            sudo apt install -y --allow-downgrades "${name}=${target_version}"
+        fi
     fi
 }
 
@@ -409,11 +429,10 @@ if [ "$FLAG_INTERACTIVE" = "yes" ]; then
 else
     printf 'non-interactive'
 fi
-printf ', version: '
 if [ "$FLAG_LATEST" = "yes" ]; then
-    printf 'latest upstream packages\n'
+    printf ', version: latest upstream\n'
 else
-    printf 'fixed versions\n'
+    printf ', version: from active ROS apt source\n'
 fi
 
 # Install (loop over the selected packages)
@@ -422,7 +441,7 @@ for id in "${SELECTED_IDS[@]}"; do
     if [ "$FLAG_LATEST" = "yes" ]; then
         desc="Install ${name} (latest upstream)"
     else
-        desc="Install ${name} (fixed $(pkg_field "$id" VERSION))"
+        desc="Install ${name} (from active ROS apt source)"
     fi
     pkg_run_install "$id" "$desc" "$(pkg_field "$id" INSTALL)"
 done
