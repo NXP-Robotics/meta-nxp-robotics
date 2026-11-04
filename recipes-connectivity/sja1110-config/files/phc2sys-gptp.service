@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 NXP
+[Unit]
+Description=Synchronize system clock to gPTP time (phc2sys)
+Documentation=man:phc2sys
+Requires=gptp-bridge.service
+After=gptp-bridge.service
+
+[Service]
+Type=simple
+# One-way discipline: copy the SJA1110 PHC (the clock ptp4l disciplines from the
+# trx1 grandmaster-facing port) into the Linux system clock (CLOCK_REALTIME).
+#
+# Do NOT use "-a -r" here. In a boundary clock ptp4l already owns/disciplines
+# the SJA1110 PHC; automatic mode lets phc2sys also steer that PHC, so the two
+# servos fight, the PHC jitters, and every downstream trx MASTER port emits
+# noisy Sync (downstream receivers never converge). The explicit source/sink
+# form below only ever writes CLOCK_REALTIME and never touches the PHC.
+#
+#   -s trx1            source = the switch PHC, resolved from the trx1 port
+#                      (robust against /dev/ptpN index changes across boots)
+#   -c CLOCK_REALTIME  sink   = the Linux system wall clock
+#   -O 0               fixed zero offset (one-way mode; keep source timescale)
+#   -w                 wait for ptp4l and read its servo/UTC state first
+#   -m                 log to stdout (journald)
+ExecStart=/usr/sbin/phc2sys -s trx1 -c CLOCK_REALTIME -O 0 -w -m
+Restart=on-failure
+RestartSec=2
+# Run phc2sys at real-time FIFO priority so scheduling latency does not add
+# jitter when disciplining the system clock.
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=50
+
+[Install]
+WantedBy=multi-user.target

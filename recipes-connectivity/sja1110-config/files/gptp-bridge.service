@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 NXP
+[Unit]
+Description=gPTP (802.1AS) boundary clock on SJA1110 switch ports
+Documentation=man:ptp4l
+Requires=sja1110-vlan.service
+After=sja1110-vlan.service
+Before=phc2sys-gptp.service
+# Tie ptp4l's lifecycle to the VLAN/bridge setup: when sja1110-vlan.service is
+# stopped or restarted, ptp4l is stopped/restarted too.
+PartOf=sja1110-vlan.service
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/ptp4l -f /etc/linuxptp/gptp-bridge.conf
+Restart=on-failure
+RestartSec=2
+# Run ptp4l at real-time FIFO priority so scheduling latency does not add
+# timestamp jitter to the boundary-clock servo.
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=50
+
+[Install]
+WantedBy=multi-user.target

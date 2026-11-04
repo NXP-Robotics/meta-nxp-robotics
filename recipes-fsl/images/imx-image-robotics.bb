@@ -69,7 +69,10 @@ IMAGE_INSTALL:append:imx95-navq = " \
 	ros2-setup-scripts \
 	python3-yocto-sitedir \
 	networking-misc \
+	linuxptp \
+	sja1110-config \
 	"
+
 
 # this package is to be provided by Yocto so keep Ubuntu from ever
 # installing it indirectly as a recommendation (or directly)
