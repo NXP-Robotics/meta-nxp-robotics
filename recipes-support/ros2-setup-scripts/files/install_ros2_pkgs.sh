@@ -26,6 +26,7 @@
 #               installation. The snapshot source is restored after the install.
 #               For px4_msgs, -l clones the latest upstream release branch.
 #   --all-px4-msgs  Build every px4_msgs message instead of the T1 subset
+#               (see PX4_MSGS_T1_SUBSET)
 #   -h          Show this help and exit
 #
 #   Flags can be combined, e.g.: install_ros2_pkgs -i -l
@@ -100,12 +101,26 @@ ROS2PKG_ROSBAG2_USAGE+="\n  ros2 bag play <bag>"
 
 # px4_msgs: PX4 uORB message definitions (git clone + colcon build)
 ROS2PKG_PX4_MSGS_NAME="px4_msgs"
-ROS2PKG_PX4_MSGS_VERSION="${ROS2PKG_PX4_MSGS_VERSION:-release/1.17}"
+# VERSION is a commit hash or a branch name. Must match the PX4 firmware msg/
+# definitions and the RIHS01 hashes in the T1 firmware (zenoh_px4 type_hashes.h).
+ROS2PKG_PX4_MSGS_VERSION="${ROS2PKG_PX4_MSGS_VERSION:-1c3ecd36758a39db445d8c651800ffcbc3b50620}"
 ROS2PKG_PX4_MSGS_INSTALL="pkg_install_px4_msgs"
-ROS2PKG_PX4_MSGS_REPORT="git -C \"\$HOME/ros2_ws/src/px4_msgs\" rev-parse --abbrev-ref HEAD"
+ROS2PKG_PX4_MSGS_REPORT="git -C \"\$HOME/ros2_ws/src/px4_msgs\" rev-parse HEAD"
 ROS2PKG_PX4_MSGS_REPORT+=" 2>/dev/null || echo '<not found>'"
 ROS2PKG_PX4_MSGS_USAGE="Source the workspace overlay before use:"
 ROS2PKG_PX4_MSGS_USAGE+="\n  source ~/ros2_ws/install/setup.bash"
+
+# px4_msgs messages exchanged by the T1 sensor nodes over zenoh
+
+PX4_MSGS_T1_SUBSET=(
+    "DistanceSensor"      # tx  optical_flow
+    "SensorOpticalFlow"   # tx  optical_flow
+    "SensorCombined"      # tx  optical_flow
+    "SensorGnss"          # tx  gnss, io_exp
+    "SensorMag"           # tx  gnss, io_exp
+    "SensorUwb"           # tx  uwb_ranging_controller
+    "RtcmData"            # rx  gnss, io_exp (RTCM3 corrections)
+)
 
 # --- ROS distro -------------------------------------------------------------
 ROS_DISTRO_NAME="jazzy"
@@ -160,7 +175,8 @@ for arg in "$@"; do
             printf '              install if the board is on a dated snapshot.\n'
             printf '              For px4_msgs, clones the latest upstream release branch.\n'
             printf '  --all-px4-msgs  Build every px4_msgs message definition instead\n'
-            printf '              of only those needed for the T1 usecase\n'
+            printf '              of only a subset needed for the T1 usecase:\n'
+            printf '              %s\n' "${PX4_MSGS_T1_SUBSET[*]}"
             printf '  -h          Show this help and exit\n\n'
             printf 'Packages:\n'
             for id in "${ROS2PKG_IDS[@]}"; do
@@ -371,13 +387,14 @@ re-run the script.\nTip: use -i for step-by-step control (prompt before each ste
 # ============================================================================
 
 # pkg_install_px4_msgs <ID>
-# Build px4_msgs from source: fresh clone of the requested branch (VERSION),
-# then colcon build into ~/ros2_ws. With -l, clone the default branch (main).
-# The px4_msgs source is always re-cloned so the checked-out branch matches the
+# Build px4_msgs from source: fresh shallow fetch of the requested ref (VERSION:
+# a commit hash or a branch name), then colcon build into ~/ros2_ws. With -l,
+# fetch the latest upstream release branch (release/X.YY).
+# The px4_msgs source is always re-fetched so the checked-out ref matches the
 # request; only src/px4_msgs is removed (the rest of the workspace is kept).
 pkg_install_px4_msgs() {
-    local id="$1" branch ws url dst
-    branch="$(pkg_field "$id" VERSION)"
+    local id="$1" ref ws url dst m keep
+    ref="$(pkg_field "$id" VERSION)"
     ws="${HOME}/ros2_ws"
     url="https://github.com/PX4/px4_msgs.git"
     dst="${ws}/src/px4_msgs"
@@ -388,22 +405,40 @@ pkg_install_px4_msgs() {
         # Resolve the latest upstream release branch (release/X.YY) from the
         # remote rather than cloning the default branch (main), which is a
         # development branch and not a stable release.
-        branch="$(git ls-remote --heads "$url" 'refs/heads/release/*' \
+        ref="$(git ls-remote --heads "$url" 'refs/heads/release/*' \
             | awk -F'/' '{print $NF}' \
             | sort -V \
             | tail -1)"
-        if [ -z "$branch" ]; then
+        if [ -z "$ref" ]; then
             printf 'ERROR: Could not determine latest release branch from %s. Aborting.\n' "$url"
             return 1
         fi
-        printf 'Latest upstream release branch: release/%s\n' "$branch"
-        branch="release/${branch}"
+        printf 'Latest upstream release branch: release/%s\n' "$ref"
+        ref="release/${ref}"
     fi
-    git clone --depth 1 --branch "$branch" "$url" "$dst"
-    # Build only msg/DistanceSensor and msg/Sensor*: px4_msgs globs msg/*.msg
+    # git clone --branch does not accept a commit hash, so init + shallow fetch
+    # of the exact ref (works for both commit hashes and branch names).
+    git init -q "$dst"
+    git -C "$dst" remote add origin "$url"
+    git -C "$dst" fetch --depth 1 origin "$ref"
+    git -C "$dst" -c advice.detachedHead=false checkout -q FETCH_HEAD
+    printf 'px4_msgs checked out at %s\n' "$(git -C "$dst" rev-parse HEAD)"
+    # Build only the T1 subset (PX4_MSGS_T1_SUBSET): px4_msgs globs msg/*.msg
     # and srv/*.srv, so removing the rest from the clone reduces the package.
     if [ "$FLAG_ALL_PX4_MSGS" = "no" ]; then
-        find "$dst/msg" -name '*.msg' ! -name 'DistanceSensor.msg' ! -name 'Sensor*.msg' -delete
+        for m in "${PX4_MSGS_T1_SUBSET[@]}"; do
+            [ -f "$dst/msg/${m}.msg" ] || {
+                printf 'ERROR: %s.msg not found in px4_msgs %s. Aborting.\n' "$m" "$ref"
+                return 1
+            }
+        done
+        for m in "$dst"/msg/*.msg; do
+            keep="no"
+            for k in "${PX4_MSGS_T1_SUBSET[@]}"; do
+                [ "$(basename "$m" .msg)" = "$k" ] && { keep="yes"; break; }
+            done
+            [ "$keep" = "yes" ] || rm -f "$m"
+        done
         find "$dst/srv" -name '*.srv' -delete
         printf 'WARNING: This script only builds necessary messages for the T1 usecase.\n'
         printf '         For full message support, rerun with --all-px4-msgs.\n'
