@@ -29,7 +29,7 @@ SRC_URI:append:imx8mpnavq = " \
 "
 
 SRCBRANCH = "robotics-0.8.0"
-SRCREV = "5f1a94c83b679a5a6fda70a132fef378ecbe6d4f"
+SRCREV = "9fa49c520325010cbd4955babbfec6694003e720"
 LINUX_IMX_SRC = "git://git@github.com/nxp-robotics/robotics-linux.git;protocol=https;branch=${SRCBRANCH}"
 SRC_URI = "${LINUX_IMX_SRC}"
 
