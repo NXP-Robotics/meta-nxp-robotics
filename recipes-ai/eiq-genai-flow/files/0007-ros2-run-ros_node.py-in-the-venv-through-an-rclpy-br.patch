@@ -1,0 +1,409 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Andrei Simescu <andrei.simescu@nxp.com>
+Date: Wed, 4 Nov 2026 17:54:26 +0200
+Subject: [PATCH] ros2: run ros_node.py in the venv through an rclpy bridge
+
+rclpy is built for Python 3.12 only, the eIQ wheels for 3.13/3.14 only.
+
+ros_node.py: StdinQueueReader.fileno() now returns a /dev/null fd instead
+of opening /dev/tty. The fd is only queried by KeyboardAdapter.__init__,
+and /dev/tty fails with ENXIO when the node has no controlling terminal
+(ros2 launch, systemd, setsid), which crashed the node at startup.
+
+Upstream-Status: Pending
+Signed-off-by: Andrei Simescu <andrei.simescu@nxp.com>
+---
+ eiq_genai_flow/ROS_README.md  |  10 +-
+ eiq_genai_flow/install_ROS.sh |   8 +-
+ eiq_genai_flow/ros_bridge.py  | 111 ++++++++++++++++++++
+ eiq_genai_flow/ros_node.py    |  14 +--
+ eiq_genai_flow/ros_worker.py  | 189 ++++++++++++++++++++++++++++++++++
+ 5 files changed, 312 insertions(+), 20 deletions(-)
+ create mode 100644 eiq_genai_flow/ros_bridge.py
+ create mode 100644 eiq_genai_flow/ros_worker.py
+
+diff --git a/eiq_genai_flow/ROS_README.md b/eiq_genai_flow/ROS_README.md
+index bdc77c4..2892627 100644
+--- a/eiq_genai_flow/ROS_README.md
++++ b/eiq_genai_flow/ROS_README.md
+@@ -66,14 +66,8 @@ The ROS 2 node wraps the eIQ GenAI Flow pipeline and provides:
+ First, ensure the eIQ GenAI Flow demonstrator is installed on your device:
+
+ ```bash
+-# Transfer the eiq_genai_flow folder to your i.MX device
+-scp -r eiq_genai_flow root@<imx-device-ip>:/root/
+-
+-# SSH into the device
+-ssh root@<imx-device-ip>
+-
+-# Install dependencies
+-cd /root/eiq_genai_flow
++eiq-genai-flow --help
++cd ~/.local/share/eiq-genai-flow/eiq_genai_flow
+ source ./install_ROS.sh
+ ```
+
+diff --git a/eiq_genai_flow/install_ROS.sh b/eiq_genai_flow/install_ROS.sh
+index 1d47353..178d2d7 100755
+--- a/eiq_genai_flow/install_ROS.sh
++++ b/eiq_genai_flow/install_ROS.sh
+@@ -11,11 +11,7 @@
+ # or otherwise use the software.
+
+ # Package installation and setup script for ROS 2 with GenAI support
+-./install.sh
+-pip install build
+-rm -rf build dist **/*.egg-info
+-python3 -m build --wheel
+-pip install dist/eiq_genai_flow-*.whl
++[ -x venv/bin/eiq_genai_flow ] || ./install.sh --venv --python 3.14 --skip-date --no-fix-record
+
+ # Source ROS 2 environment
+ source /opt/ros/jazzy/setup.bash
+@@ -31,7 +27,7 @@ ros2 pkg create --build-type ament_python imx_genai \
+
+ # Copy ros node
+ cd ${root_dir}
+-cp ros_node.py ros2_ws/src/imx_genai/imx_genai/flow.py
++sed "s|@APP_DIR@|${root_dir}|" ros_bridge.py > ros2_ws/src/imx_genai/imx_genai/flow.py
+
+ # Modify setup with all the information
+ cat > ros2_ws/src/imx_genai/setup.py << 'EOF'
+diff --git a/eiq_genai_flow/ros_bridge.py b/eiq_genai_flow/ros_bridge.py
+new file mode 100644
+index 0000000..3138c11
+--- /dev/null
++++ b/eiq_genai_flow/ros_bridge.py
+@@ -0,0 +1,111 @@
++# Copyright 2026 NXP
++# NXP Proprietary.
++# This software is owned or controlled by NXP and may only be used strictly in
++# accordance with the applicable license terms. By expressly accepting such
++# terms or by downloading, installing, activating and/or otherwise using the
++# software, you are agreeing that you have read, and that you agree to comply
++# with and are bound by, such license terms. If you do not agree to be bound
++# by the applicable license terms, then you may not retain, install, activate
++# or otherwise use the software.
++
++import itertools
++import json
++import os
++import subprocess
++import sys
++import threading
++
++import rclpy
++from rclpy.executors import ExternalShutdownException
++from std_msgs.msg import String
++from std_srvs.srv import Trigger
++
++APP_DIR = "@APP_DIR@"
++
++
++class Bridge:
++    def __init__(self):
++        worker_in, to_worker = os.pipe()
++        from_worker, worker_out = os.pipe()
++        env = dict(os.environ)
++        env.pop("PYTHONPATH", None)
++        env["EIQ_ROS_FDS"] = "%d,%d" % (worker_in, worker_out)
++        self.proc = subprocess.Popen(
++            [os.path.join(APP_DIR, "venv", "bin", "python"), os.path.join(APP_DIR, "ros_worker.py")],
++            cwd=APP_DIR, env=env, pass_fds=(worker_in, worker_out))
++        os.close(worker_in)
++        os.close(worker_out)
++        self.reader = os.fdopen(from_worker, "r")
++        self.writer = os.fdopen(to_worker, "w")
++        self.node = None
++        self.pubs = {}
++        self.calls = {}
++        self.ids = itertools.count()
++
++    def send(self, **msg):
++        try:
++            self.writer.write(json.dumps(msg) + "\n")
++            self.writer.flush()
++        except OSError:
++            pass
++
++    def call(self, name, res):
++        cid = next(self.ids)
++        call = self.calls[cid] = {"event": threading.Event()}
++        self.send(op="srv_req", id=cid, name=name)
++        if call["event"].wait(10):
++            res.success = call["success"]
++            res.message = call["message"]
++        self.calls.pop(cid, None)
++        return res
++
++    def handle(self, msg):
++        op = msg["op"]
++        if op == "pub":
++            self.pubs[msg["topic"]].publish(String(data=msg["data"]))
++        elif op == "advertise":
++            self.pubs[msg["topic"]] = self.node.create_publisher(String, msg["topic"], 10)
++        elif op == "sub":
++            topic = msg["topic"]
++            self.node.create_subscription(
++                String, topic, lambda m: self.send(op="msg", topic=topic, data=m.data), 10)
++        elif op == "srv":
++            name = msg["name"]
++            self.node.create_service(Trigger, name, lambda req, res: self.call(name, res))
++        elif op == "srv_resp" and msg["id"] in self.calls:
++            self.calls[msg["id"]].update(msg)
++            self.calls[msg["id"]]["event"].set()
++
++    def read(self):
++        for line in self.reader:
++            self.handle(json.loads(line))
++        rclpy.try_shutdown()
++
++
++def main(args=None):
++    rclpy.init(args=sys.argv)
++    bridge = Bridge()
++    try:
++        line = bridge.reader.readline()
++        if not line:
++            return 1
++        bridge.node = rclpy.create_node(
++            json.loads(line)["name"], automatically_declare_parameters_from_overrides=True)
++        params = bridge.node.get_parameters_by_prefix("")
++        bridge.send(op="params", values={name: p.value for name, p in params.items()})
++        threading.Thread(target=bridge.read, daemon=True).start()
++        rclpy.spin(bridge.node)
++    except (KeyboardInterrupt, ExternalShutdownException):
++        pass
++    finally:
++        bridge.proc.terminate()
++        try:
++            bridge.proc.wait(5)
++        except subprocess.TimeoutExpired:
++            bridge.proc.kill()
++        rclpy.try_shutdown()
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/eiq_genai_flow/ros_node.py b/eiq_genai_flow/ros_node.py
+index 603fe1f..cd298aa 100644
+--- a/eiq_genai_flow/ros_node.py
++++ b/eiq_genai_flow/ros_node.py
+@@ -54,13 +54,15 @@ class StdinQueueReader:
+         return False
+
+     def fileno(self):
+-        # KeyboardAdapter needs a real terminal fd for termios/tty/select.
+-        # Open /dev/tty so it refers to the controlling terminal instead of
+-        # the replaced stdin queue object.
+-        if not hasattr(self, '_tty_fd'):
++        # KeyboardAdapter.__init__ queries sys.stdin.fileno(), but its worker
++        # loop is replaced by _patch_keyboard_adapter() and reads the queue
++        # instead, so the fd is never used for termios/tty/select. Return a
++        # /dev/null fd: /dev/tty is unavailable without a controlling
++        # terminal (ros2 launch, systemd, setsid) and fails with ENXIO.
++        if not hasattr(self, '_null_fd'):
+             import os
+-            self._tty_fd = os.open('/dev/tty', os.O_RDWR)
+-        return self._tty_fd
++            self._null_fd = os.open(os.devnull, os.O_RDWR)
++        return self._null_fd
+
+
+ class GenAIFlowNode(Node):
+diff --git a/eiq_genai_flow/ros_worker.py b/eiq_genai_flow/ros_worker.py
+new file mode 100644
+index 0000000..b6def9b
+--- /dev/null
++++ b/eiq_genai_flow/ros_worker.py
+@@ -0,0 +1,189 @@
++# Copyright 2026 NXP
++# NXP Proprietary.
++# This software is owned or controlled by NXP and may only be used strictly in
++# accordance with the applicable license terms. By expressly accepting such
++# terms or by downloading, installing, activating and/or otherwise using the
++# software, you are agreeing that you have read, and that you agree to comply
++# with and are bound by, such license terms. If you do not agree to be bound
++# by the applicable license terms, then you may not retain, install, activate
++# or otherwise use the software.
++
++import _thread
++import atexit
++import json
++import os
++import queue
++import runpy
++import sys
++import threading
++import time
++import traceback
++import types
++
++_in_fd, _out_fd = (int(fd) for fd in os.environ.pop("EIQ_ROS_FDS").split(","))
++_reader = os.fdopen(_in_fd, "r")
++_writer = os.fdopen(_out_fd, "w")
++_lock = threading.Lock()
++_inbox = queue.Queue()
++_params = {}
++_params_ready = threading.Event()
++_subs = {}
++_services = {}
++_timers = []
++
++
++def _send(**msg):
++    with _lock:
++        _writer.write(json.dumps(msg) + "\n")
++        _writer.flush()
++
++
++def _read():
++    for line in _reader:
++        msg = json.loads(line)
++        if msg["op"] == "params":
++            _params.update(msg["values"])
++            _params_ready.set()
++        else:
++            _inbox.put(msg)
++    _thread.interrupt_main()
++
++
++class String:
++    def __init__(self, data=""):
++        self.data = data
++
++
++class Trigger:
++    class Request:
++        pass
++
++    class Response:
++        def __init__(self):
++            self.success = False
++            self.message = ""
++
++
++class Parameter:
++    def __init__(self, value):
++        self.value = value
++
++
++class Logger:
++    def __init__(self, name):
++        self.name = name
++
++    def _log(self, level, text):
++        print("[%s] [%s]: %s" % (level, self.name, text), file=sys.stderr, flush=True)
++
++    def info(self, text):
++        self._log("INFO", text)
++
++    def warning(self, text):
++        self._log("WARN", text)
++
++    def error(self, text):
++        self._log("ERROR", text)
++
++
++class Publisher:
++    def __init__(self, topic):
++        self.topic = topic
++        _send(op="advertise", topic=topic)
++
++    def publish(self, msg):
++        _send(op="pub", topic=self.topic, data=msg.data)
++
++
++class Node:
++    def __init__(self, node_name):
++        self._logger = Logger(node_name)
++        _send(op="node", name=node_name)
++        _params_ready.wait()
++
++    def declare_parameter(self, name, value=None):
++        _params.setdefault(name, value)
++        return Parameter(_params[name])
++
++    def get_parameter(self, name):
++        return Parameter(_params[name])
++
++    def create_publisher(self, msg_type, topic, qos):
++        return Publisher(topic)
++
++    def create_subscription(self, msg_type, topic, callback, qos):
++        _subs[topic] = callback
++        _send(op="sub", topic=topic)
++
++    def create_service(self, srv_type, name, callback):
++        _services[name] = callback
++        _send(op="srv", name=name)
++
++    def create_timer(self, period, callback):
++        _timers.append([period, time.monotonic() + period, callback])
++
++    def get_logger(self):
++        return self._logger
++
++    def destroy_node(self):
++        pass
++
++
++class ExternalShutdownException(Exception):
++    pass
++
++
++class MultiThreadedExecutor:
++    def add_node(self, node):
++        pass
++
++    def spin(self):
++        while True:
++            now = time.monotonic()
++            due = min((timer[1] for timer in _timers), default=now + 0.1)
++            try:
++                msg = _inbox.get(timeout=max(due - now, 0))
++            except queue.Empty:
++                msg = None
++            if msg and msg["op"] == "msg":
++                _subs[msg["topic"]](String(data=msg["data"]))
++            elif msg and msg["op"] == "srv_req":
++                res = _services[msg["name"]](Trigger.Request(), Trigger.Response())
++                _send(op="srv_resp", id=msg["id"], success=res.success, message=res.message)
++            now = time.monotonic()
++            for timer in _timers:
++                if timer[1] <= now:
++                    timer[1] = now + timer[0]
++                    timer[2]()
++
++    def shutdown(self):
++        pass
++
++
++def _module(name, **attrs):
++    module = types.ModuleType(name)
++    module.__dict__.update(attrs)
++    sys.modules[name] = module
++
++
++_module("rclpy", init=lambda args=None: None, ok=lambda: True, shutdown=lambda: None)
++_module("rclpy.node", Node=Node)
++_module("rclpy.executors", MultiThreadedExecutor=MultiThreadedExecutor,
++        ExternalShutdownException=ExternalShutdownException)
++_module("std_msgs")
++_module("std_msgs.msg", String=String)
++_module("std_srvs")
++_module("std_srvs.srv", Trigger=Trigger)
++
++if __name__ == "__main__":
++    threading.Thread(target=_read, daemon=True).start()
++    rc = 0
++    try:
++        runpy.run_path("ros_node.py", run_name="__main__")
++    except BaseException:
++        traceback.print_exc()
++        rc = 1
++    atexit._run_exitfuncs()
++    sys.stdout.flush()
++    sys.stderr.flush()
++    os._exit(rc)

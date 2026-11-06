@@ -24,6 +24,7 @@ SRC_URI = "${EIQ_GENAI_FLOW_SRC};branch=${SRCBRANCH};lfs=1 \
     file://0004-cpu_governor_manager-do-not-prompt-for-a-sudo-passwo.patch \
     file://0005-installers-disable-uv-and-pip-progress-bars.patch \
     file://0006-install.sh-install-the-distribution-onnxruntime-whee.patch \
+    file://0007-ros2-run-ros_node.py-in-the-venv-through-an-rclpy-br.patch \
     file://eiq-genai-flow \
     file://eiq-genai-flow-vlm \
 "
