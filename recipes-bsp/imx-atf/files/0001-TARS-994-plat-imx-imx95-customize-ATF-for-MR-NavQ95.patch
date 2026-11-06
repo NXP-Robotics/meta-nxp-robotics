@@ -1,0 +1,84 @@
+From adcbce37eb31b49ce112684a08dced26e0b4d537 Mon Sep 17 00:00:00 2001
+From: Elena Popa <elena.popa@nxp.com>
+Date: Tue, 3 Nov 2026 14:42:04 +0100
+Subject: [PATCH] TARS-994 plat: imx: imx95: customize ATF for MR-NavQ95
+
+On the MR-NavQ95 platform, GPIO2 and GPIO5 are used by the M7. Remove
+them from ATF.
+
+By default, ATF configures the Pin Control Nonsecure, Interrupt Control
+Nonsecure, Pin Control Nonprivilege and Interrupt Control Nonprivilege
+settings for all GPIOs in the wakeup mix, so that they can be controlled
+from the non-secure world (Linux). These registers can only be set from
+the secure world (ATF).
+
+If GPIO2 and GPIO5 are not removed from ATF when access to them is cut
+via SM for A55, ATF will attempt to configure these registers for GPIOs
+it no longer has access to, and the board will silently hang at boot in
+ATF.
+
+Upstream-Status: Inappropriate [platform specific]
+
+Signed-off-by: Elena Popa <elena.popa@nxp.com>
+---
+ plat/imx/imx9/imx95/imx95_bl31_setup.c     | 4 ++--
+ plat/imx/imx9/imx95/imx95_psci.c           | 4 ----
+ plat/imx/imx9/imx95/include/platform_def.h | 2 +-
+ 3 files changed, 3 insertions(+), 7 deletions(-)
+
+diff --git a/plat/imx/imx9/imx95/imx95_bl31_setup.c b/plat/imx/imx9/imx95/imx95_bl31_setup.c
+index 0dae2eb1d..f57d9ab1f 100644
+--- a/plat/imx/imx9/imx95/imx95_bl31_setup.c
++++ b/plat/imx/imx9/imx95/imx95_bl31_setup.c
+@@ -9,11 +9,11 @@
+ #include <platform_def.h>
+ 
+ const mmap_region_t imx_mmap[] = {
+-	AIPS2_MAP, GIC_MAP, AIPS1_MAP, GPIO2_MAP, GPIO4_MAP, ELE_MAP,
++	AIPS2_MAP, GIC_MAP, AIPS1_MAP, GPIO4_MAP, ELE_MAP,
+ 
+ 	{0},
+ };
+ 
+ const uintptr_t gpio_base[GPIO_NUM] = {
+-	GPIO2_BASE, GPIO3_BASE, GPIO4_BASE, GPIO5_BASE
++	GPIO3_BASE, GPIO4_BASE
+ };
+diff --git a/plat/imx/imx9/imx95/imx95_psci.c b/plat/imx/imx9/imx95/imx95_psci.c
+index 93183c7fc..ba654c7fc 100644
+--- a/plat/imx/imx9/imx95/imx95_psci.c
++++ b/plat/imx/imx9/imx95/imx95_psci.c
+@@ -44,17 +44,13 @@ struct per_hsk_cfg per_hsk_cfg[] = {
+ 	{ CPU_PER_LPI_IDX_LPUART7, 68U },
+ 	{ CPU_PER_LPI_IDX_LPUART8, 69U },
+ 
+-	{ CPU_PER_LPI_IDX_GPIO2, 49U },
+ 	{ CPU_PER_LPI_IDX_GPIO3, 51U },
+ 	{ CPU_PER_LPI_IDX_GPIO4, 53U },
+-	{ CPU_PER_LPI_IDX_GPIO5, 55U },
+ };
+ 
+ struct gpio_ctx gpios[GPIO_NUM] = {
+-	GPIO_CTX(GPIO2_BASE, 32U),
+ 	GPIO_CTX(GPIO3_BASE, 32U),
+ 	GPIO_CTX(GPIO4_BASE, 30U),
+-	GPIO_CTX(GPIO5_BASE, 18U),
+ };
+ 
+ struct wdog_ctx wdogs[WDOG_NUM] = {
+diff --git a/plat/imx/imx9/imx95/include/platform_def.h b/plat/imx/imx9/imx95/include/platform_def.h
+index 80cae736a..be58c8601 100644
+--- a/plat/imx/imx9/imx95/include/platform_def.h
++++ b/plat/imx/imx9/imx95/include/platform_def.h
+@@ -85,7 +85,7 @@
+ /* Used for GIC_WAKER sync between AP and SM. */
+ #define SM_AP_SEMA_ADDR			0x442213F8
+ 
+-#define GPIO_NUM			U(4)
++#define GPIO_NUM			U(2)
+ #define PER_NUM				U(15)
+ #define WDOG_NUM			U(2)
+ 
+-- 
+2.43.0
+
