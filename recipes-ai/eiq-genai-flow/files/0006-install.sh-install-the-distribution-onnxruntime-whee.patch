@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Andrei Simescu <andrei.simescu@nxp.com>
+Date: Wed, 4 Nov 2026 17:54:26 +0200
+Subject: [PATCH] install.sh: install the distribution onnxruntime wheel in the
+ venv
+
+The PyPI onnxruntime has no NeutronExecutionProvider.
+
+Upstream-Status: Pending
+Signed-off-by: Andrei Simescu <andrei.simescu@nxp.com>
+---
+ eiq_genai_flow/install.sh | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/eiq_genai_flow/install.sh b/eiq_genai_flow/install.sh
+index a7eb78d..0f28f28 100755
+--- a/eiq_genai_flow/install.sh
++++ b/eiq_genai_flow/install.sh
+@@ -565,6 +565,11 @@ else
+         --trusted-host download.pytorch.org \
+         -e "$INSTALL_TARGET"
+     PIP_EXIT_CODE=$?
++    for whl in /usr/share/python-wheels/onnxruntime-*.whl; do
++        [ -f "$whl" ] || continue
++        [ $PIP_EXIT_CODE -eq 0 ] || break
++        pip install --no-deps --force-reinstall "$whl" || PIP_EXIT_CODE=1
++    done
+
+
+     if [ $PIP_EXIT_CODE -eq 0 ]; then

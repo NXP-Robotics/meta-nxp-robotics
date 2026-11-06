@@ -18,15 +18,12 @@ FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 # lfs=1 is required: the earcon WAVs, RAG database and VLM test images are
 # git-LFS objects.
 SRC_URI = "${EIQ_GENAI_FLOW_SRC};branch=${SRCBRANCH};lfs=1 \
-    file://0001-installers-replace-the-ICMP-gate-with-an-HTTPS-reach.patch \
-    file://0002-install.sh-provision-the-requested-Python-with-uv-wh.patch \
-    file://0003-ara_detector-stop-requiring-a-dpkg-record-for-the-AA.patch \
-    file://0004-vlm-import-the-GUI-stack-only-when-the-GUI-is-reques.patch \
-    file://0005-cpu_governor_manager-treat-an-unavailable-governor-c.patch \
-    file://0006-installers-keep-uv-and-pip-output-line-based.patch \
-    file://0007-installers-anchor-the-install-to-the-script-director.patch \
-    file://0008-install.sh-use-the-venv-interpreter-once-the-venv-is-.patch \
-    file://0009-install.sh-also-look-for-wheels-provided-by-the-distr.patch \
+    file://0001-installers-check-connectivity-over-HTTPS-instead-of-.patch \
+    file://0002-ara_detector-detect-the-AAF-connector-by-its-files.patch \
+    file://0003-vlm-import-the-GUI-modules-only-with-gui.patch \
+    file://0004-cpu_governor_manager-do-not-prompt-for-a-sudo-passwo.patch \
+    file://0005-installers-disable-uv-and-pip-progress-bars.patch \
+    file://0006-install.sh-install-the-distribution-onnxruntime-whee.patch \
     file://eiq-genai-flow \
     file://eiq-genai-flow-vlm \
 "
@@ -36,8 +33,8 @@ inherit allarch
 APP_DIR = "${datadir}/${BPN}"
 
 # The pinned dependencies and the cp313/cp314 aarch64 nxp_eiq_* wheels cannot be
-# packaged by Yocto, so ship the tree and let the patched install.sh build the
-# runtime venv on target.
+# packaged by Yocto. Ship the tree read-only; the wrappers copy it to the
+# user's ~/.local/share and run install.sh there on first use.
 do_install() {
     install -d ${D}${bindir}
     install -m 0755 ${UNPACKDIR}/eiq-genai-flow     ${D}${bindir}/
@@ -70,12 +67,6 @@ FILES:${PN} += " \
 	${APP_DIR} \
 	${docdir}/${BPN} \
 "
-
-pkg_postrm:${PN} () {
-	rm -rf ${APP_DIR}/eiq_genai_flow/venv
-	rm -rf ${APP_DIR}/eiq_genai_flow/eiq_genai_flow.egg-info
-	rm -rf ${APP_DIR}/vlm/VLM.egg-info
-}
 
 # Do not add alsa-utils: it pulls libatopology2, which conflicts with
 # ubuntu-base and breaks do_rootfs. onnxruntime-py314 supplies the 3.14 ABI

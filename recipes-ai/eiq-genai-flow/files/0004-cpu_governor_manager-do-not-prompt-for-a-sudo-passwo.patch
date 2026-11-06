@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Andrei Simescu <andrei.simescu@nxp.com>
+Date: Wed, 4 Nov 2026 17:54:26 +0200
+Subject: [PATCH] cpu_governor_manager: do not prompt for a sudo password
+
+Non-root runs blocked on the prompt.
+
+Upstream-Status: Pending
+Signed-off-by: Andrei Simescu <andrei.simescu@nxp.com>
+---
+ .../src/eiq_genai_flow/utils/cpu_governor_manager.py          | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/eiq_genai_flow/src/eiq_genai_flow/utils/cpu_governor_manager.py b/eiq_genai_flow/src/eiq_genai_flow/utils/cpu_governor_manager.py
+index 6f41115..5697af3 100644
+--- a/eiq_genai_flow/src/eiq_genai_flow/utils/cpu_governor_manager.py
++++ b/eiq_genai_flow/src/eiq_genai_flow/utils/cpu_governor_manager.py
+@@ -76,7 +76,7 @@ class CpuGovernorManager:
+
+             # Use cpufreq-set to set governor for all cores
+             result = subprocess.run(
+-                ["sudo", "cpufreq-set", "-g", new_governor], capture_output=True, text=True, timeout=10
++                ["sudo", "-n", "cpufreq-set", "-g", new_governor], capture_output=True, text=True, timeout=10
+             )
+
+             if result.returncode == 0:
+@@ -106,7 +106,7 @@ class CpuGovernorManager:
+                     return
+
+                 result = subprocess.run(
+-                    ["sudo", "cpufreq-set", "-g", self.original_governor], capture_output=True, text=True, timeout=10
++                    ["sudo", "-n", "cpufreq-set", "-g", self.original_governor], capture_output=True, text=True, timeout=10
+                 )
+
+                 if result.returncode == 0:

@@ -1,26 +1,21 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Andrei Simescu <andrei.simescu@nxp.com>
-Date: Tue, 29 Sep 2026 17:57:01 +0300
-Subject: [PATCH 4/9] vlm: import the GUI stack only when the GUI is requested
+Date: Wed, 4 Nov 2026 17:54:26 +0200
+Subject: [PATCH] vlm: import the GUI modules only with --gui
 
-vlm/__main__.py imported gui.config, gui.generic_gui_interface and
-chat_interface.config at module scope while using them only under
-"if args.gui", so the documented headless invocation failed with
-"ModuleNotFoundError: No module named 'chat_interface'". Move the three
-imports into the GUI branch, the only place their symbols are used.
+The headless run failed because the GUI extra is not installed.
 
 Upstream-Status: Pending
 Signed-off-by: Andrei Simescu <andrei.simescu@nxp.com>
-
 ---
- vlm/src/vlm/__main__.py |   10 +++++++---
- 1 file changed, 7 insertions(+), 3 deletions(-)
+ vlm/src/vlm/__main__.py | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
 
 diff --git a/vlm/src/vlm/__main__.py b/vlm/src/vlm/__main__.py
-index 27b8cb1..181a5b1 100644
+index 27b8cb1..a01d330 100644
 --- a/vlm/src/vlm/__main__.py
 +++ b/vlm/src/vlm/__main__.py
-@@ -11,13 +11,13 @@
+@@ -11,13 +11,10 @@
  import logging
  import argparse
  from pathlib import Path
@@ -31,20 +26,16 @@ index 27b8cb1..181a5b1 100644
  from vlm.user_config import Config as user_params
 -from gui.generic_gui_interface import GenericGuiInterface
 -from chat_interface.config import ChatInterfaceConfig
-+
-+# The GUI stack (gui.*, chat_interface.*) is an optional extra, imported
-+# lazily under "if args.gui" below so the headless path does not need it.
- 
+
  BASE_DIR = Path(__file__).resolve().parent.parent.parent
  logger = logging.getLogger(__name__)
-@@ -76,6 +76,10 @@ if __name__ == '__main__':
+@@ -78,6 +75,9 @@ if __name__ == '__main__':
      # TODO: fix vision_threading slowdown process
      vlm.image_features = vlm.run_vision(vlm.image_inputs)
      if args.gui:
 +        from gui.config import end_token
 +        from gui.generic_gui_interface import GenericGuiInterface
 +        from chat_interface.config import ChatInterfaceConfig
-+
          gui = GenericGuiInterface(callback=None, user_config=ChatInterfaceConfig)
          gui.start()
          gui.send_connect()

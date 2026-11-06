@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Andrei Simescu <andrei.simescu@nxp.com>
+Date: Wed, 4 Nov 2026 17:54:26 +0200
+Subject: [PATCH] installers: disable uv and pip progress bars
+
+They flood the serial console.
+
+Upstream-Status: Pending
+Signed-off-by: Andrei Simescu <andrei.simescu@nxp.com>
+---
+ eiq_genai_flow/install.sh | 3 +++
+ vlm/install.sh            | 3 +++
+ 2 files changed, 6 insertions(+)
+
+diff --git a/eiq_genai_flow/install.sh b/eiq_genai_flow/install.sh
+index 8d9655a..a7eb78d 100755
+--- a/eiq_genai_flow/install.sh
++++ b/eiq_genai_flow/install.sh
+@@ -11,6 +11,9 @@
+ # or otherwise use the software.
+
+
++export UV_NO_PROGRESS=1
++export PIP_PROGRESS_BAR=off
++
+ if [ "$EUID" -eq 0 ]; then
+     echo "WARNING: Running as root. Packages will be owned by root."
+ fi
+diff --git a/vlm/install.sh b/vlm/install.sh
+index 8732cdd..92746bc 100755
+--- a/vlm/install.sh
++++ b/vlm/install.sh
+@@ -10,6 +10,9 @@
+ # by the applicable license terms, then you may not retain, install, activate
+ # or otherwise use the software.
+
++export UV_NO_PROGRESS=1
++export PIP_PROGRESS_BAR=off
++
+ install_torch_cpu() {
+     SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+     PYPROJECT_FILE="${SCRIPT_DIR}/pyproject.toml"

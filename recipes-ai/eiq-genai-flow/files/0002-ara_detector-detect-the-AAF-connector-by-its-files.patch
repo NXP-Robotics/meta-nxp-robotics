@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Andrei Simescu <andrei.simescu@nxp.com>
+Date: Wed, 4 Nov 2026 17:54:26 +0200
+Subject: [PATCH] ara_detector: detect the AAF connector by its files
+
+The connector is not a dpkg package on Yocto images.
+
+Upstream-Status: Pending
+Signed-off-by: Andrei Simescu <andrei.simescu@nxp.com>
+---
+ .../ara_dnpu_client/ara_detector.py           | 22 ++++---------------
+ 1 file changed, 4 insertions(+), 18 deletions(-)
+
+diff --git a/eiq_genai_flow/src/eiq_genai_flow/llm_backends/ara_dnpu_client/ara_detector.py b/eiq_genai_flow/src/eiq_genai_flow/llm_backends/ara_dnpu_client/ara_detector.py
+index 880b227..52f77c9 100644
+--- a/eiq_genai_flow/src/eiq_genai_flow/llm_backends/ara_dnpu_client/ara_detector.py
++++ b/eiq_genai_flow/src/eiq_genai_flow/llm_backends/ara_dnpu_client/ara_detector.py
+@@ -232,24 +232,10 @@ class AraDetector:
+             return False
+
+     def check_connector_package(self) -> bool:
+-        """Check if eiq-aaf-connector_x.x.deb is installed."""
+-        logger.debug("Checking eiq-aaf-connector package...")
+-        try:
+-            result = subprocess.run(["dpkg", "-l", "eiq-aaf-connector"], capture_output=True, text=True, timeout=5)
+-            is_installed = "ii" in result.stdout and "eiq-aaf-connector" in result.stdout
+-            logger.debug(f"  Package installed: {'✓ YES' if is_installed else '✗ NO'}")
+-            if is_installed:
+-                # Extract version
+-                lines = result.stdout.split("\n")
+-                for line in lines:
+-                    if "eiq-aaf-connector" in line and line.startswith("ii"):
+-                        parts = line.split()
+-                        if len(parts) >= 3:
+-                            logger.debug(f"  Version: {parts[2]}")
+-            return is_installed
+-        except (subprocess.TimeoutExpired, FileNotFoundError) as e:
+-            logger.debug(f"  Package check: ✗ FAILED ({e})")
+-            return False
++        """Check if eiq-aaf-connector is installed."""
++        is_installed = Path(self.connector_path, "server_config.json").exists()
++        logger.debug(f"  Package installed: {'YES' if is_installed else 'NO'}")
++        return is_installed
+
+     def check_connector_running(self) -> bool:
+         """Check if eiq-aaf-connector process is running (not zombie)."""

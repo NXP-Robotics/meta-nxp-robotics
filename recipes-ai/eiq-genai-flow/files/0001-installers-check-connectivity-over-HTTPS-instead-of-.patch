@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Andrei Simescu <andrei.simescu@nxp.com>
+Date: Wed, 4 Nov 2026 17:54:26 +0200
+Subject: [PATCH] installers: check connectivity over HTTPS instead of ping
+
+ping needs cap_net_raw, which non-root users do not have on the BSP rootfs.
+
+Upstream-Status: Pending
+Signed-off-by: Andrei Simescu <andrei.simescu@nxp.com>
+---
+ eiq_genai_flow/install.sh | 2 +-
+ vlm/install.sh            | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/eiq_genai_flow/install.sh b/eiq_genai_flow/install.sh
+index 42ebf47..8d9655a 100755
+--- a/eiq_genai_flow/install.sh
++++ b/eiq_genai_flow/install.sh
+@@ -279,7 +279,7 @@ fi
+
+
+ # Check for internet connectivity by pinging a reliable server
+-if ! ping -c 1 -W 2 8.8.8.8 > /dev/null 2>&1; then
++if ! curl -sfI --max-time 10 https://pypi.org/simple/ > /dev/null 2>&1; then
+     echo "ERROR: No internet connection detected."
+     echo "Please connect the device to install required packages."
+     exit 1
+diff --git a/vlm/install.sh b/vlm/install.sh
+index e340cdb..8732cdd 100755
+--- a/vlm/install.sh
++++ b/vlm/install.sh
+@@ -42,7 +42,7 @@ install_torch_cpu() {
+ }
+
+ # Check for internet connectivity by pinging a reliable server
+-if ! ping -c 1 -W 2 8.8.8.8 > /dev/null 2>&1; then
++if ! curl -sfI --max-time 10 https://pypi.org/simple/ > /dev/null 2>&1; then
+     echo "ERROR: No internet connection detected."
+     echo "Please connect the device to install required packages."
+     exit 1

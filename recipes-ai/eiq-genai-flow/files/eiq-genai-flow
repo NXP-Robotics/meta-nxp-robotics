@@ -12,47 +12,17 @@
 
 set -euo pipefail
 
-APP_DIR="${EIQ_GENAI_FLOW_APP_DIR:-/usr/share/eiq-genai-flow/eiq_genai_flow}"
-VENV="${APP_DIR}/venv"
-PROG="eiq-genai-flow"
+SRC=/usr/share/eiq-genai-flow
+TOP="${XDG_DATA_HOME:-$HOME/.local/share}/eiq-genai-flow"
+APP="$TOP/eiq_genai_flow"
+PY=3.14
 
-# Upstream's console script uses underscores.
-ENTRY="eiq_genai_flow"
-
-# Version the shipped nxp_eiq_* wheels are built for; uv provisions it.
-PYTHON_REQ="${EIQ_GENAI_FLOW_PYTHON:-3.14}"
-
-INSTALL_CMD="sudo ${APP_DIR}/install.sh --venv --python ${PYTHON_REQ}"
-
-
-# Testing the console script rather than the directory also repairs a
-# half-built venv.
-if [ ! -x "${VENV}/bin/${ENTRY}" ]; then
-    if [ ! -x "${APP_DIR}/install.sh" ]; then
-        echo "${PROG}: ${APP_DIR}/install.sh is missing; the package looks" >&2
-        echo "${PROG}: incomplete. Reinstall eiq-genai-flow." >&2
-        exit 1
-    fi
-
-    # The venv lives under /usr/share, so building it needs root.
-    if [ "$(id -u)" -ne 0 ]; then
-        echo "${PROG}: not set up yet -- the Python environment must be" >&2
-        echo "${PROG}: created once before first use. Run:" >&2
-        echo "" >&2
-        echo "    ${INSTALL_CMD}" >&2
-        echo "" >&2
-        echo "${PROG}: this downloads torch and the remaining dependencies" >&2
-        echo "${PROG}: from PyPI, so the board needs network access for that" >&2
-        echo "${PROG}: one step. It takes a while on first run." >&2
-        echo "${PROG}: See ${APP_DIR}/README.md" >&2
-        exit 1
-    fi
-
-    echo "${PROG}: first run -- setting up the Python environment." >&2
-    "${APP_DIR}/install.sh" --venv --python "${PYTHON_REQ}" || {
-        echo "${PROG}: environment setup failed (see output above)." >&2
-        exit 1
-    }
+if ! cmp -s "$SRC/eiq_genai_flow/VERSION" "$APP/VERSION" || [ ! -x "$APP/venv/bin/eiq_genai_flow" ]; then
+    mkdir -p "$TOP"
+    cp -r "$SRC/." "$TOP/"
+    export PATH="$HOME/.local/bin:$PATH"
+    command -v "python$PY" > /dev/null || uv python install "$PY"
+    (cd "$APP" && ./install.sh --venv --python "$PY" --skip-date --no-fix-record)
 fi
 
-exec "${VENV}/bin/${ENTRY}" "$@"
+exec "$APP/venv/bin/eiq_genai_flow" "$@"
