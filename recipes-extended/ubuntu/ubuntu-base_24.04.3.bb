@@ -152,6 +152,7 @@ libxrandr-dev libxrender-dbg libxrender-dev  \
 libxshmfence1 libxshmfence-dev libxtst6 libxtst-dev  \
 libxv-dbg libxv-dev libxxf86vm1 libxxf86vm-dev  \
 libz1 libz-dbg libz-dev libzstd1 linux-libc-headers-dev  \
+zlib-dev zlib-dbg\
 lrzsz memtester merge-files mesa-dev minicom  \
 mkfontdir mkfontdir-dev mkfontscale mkfontscale-dev  \
 mmc-utils mozjs mozjs-dev  \
