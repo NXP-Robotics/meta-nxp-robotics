@@ -10,13 +10,15 @@ SRC_URI = "file://install_ros2_base.sh \
            file://install_ros2_pkgs.sh \
            "
 
+S = "${UNPACKDIR}"
+
 inherit allarch
 
 do_install() {
     install -d ${D}${bindir}
-    install -m 755 ${UNPACKDIR}/install_ros2_base.sh ${D}${bindir}/install_ros2_base
-    install -m 755 ${UNPACKDIR}/install_ros2_env.sh ${D}${bindir}/install_ros2_env
-    install -m 755 ${UNPACKDIR}/install_ros2_pkgs.sh ${D}${bindir}/install_ros2_pkgs
+    install -m 755 ${S}/install_ros2_base.sh ${D}${bindir}/install_ros2_base
+    install -m 755 ${S}/install_ros2_env.sh ${D}${bindir}/install_ros2_env
+    install -m 755 ${S}/install_ros2_pkgs.sh ${D}${bindir}/install_ros2_pkgs
 }
 
 FILES:${PN} += "${bindir}/install_ros2_base \
