@@ -159,6 +159,18 @@ IMAGE_INSTALL:append:imx95-navq = " \
 	eiq-genai-flow \
 	"
 
+# additional, development packages. In particular, this set is used
+# for the imx-smart-vision pipeline compilation.
+#
+# TODO: we shouldn't be polluting the "default" image with development
+# packages. Ideally, we should be adding these in a separate image
+# dedicated to development.
+IMAGE_INSTALL:append:imx95-navq = " \
+	gstreamer1.0-plugins-base-dev \
+	nnstreamer-dev \
+	nnstreamer-edge-dev \
+	libcamera-dev \
+	"
 
 # Don’t let pseudo track the transient lock file
 PSEUDO_IGNORE_PATHS:append = ",${IMAGE_ROOTFS}/etc/.pwd.lock"
