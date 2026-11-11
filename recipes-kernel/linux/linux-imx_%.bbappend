@@ -16,7 +16,9 @@ SRC_URI:append:imx95-navq = " \
          file://sfp.cfg \
          file://p3h.cfg \
          file://lt8912b.cfg \
+         file://0007-net-dsa-sja1105-hairpin-cpu-port-for-imx95-psi-vsi.patch \
 "
+
 
 SRC_URI:append:imx8mpnavq = " \
          file://0001-net-phy-nxp-c45-tja11xx-add-rev-rmii-support.patch \
