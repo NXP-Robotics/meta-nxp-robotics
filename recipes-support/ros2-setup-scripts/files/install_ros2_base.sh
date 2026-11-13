@@ -67,7 +67,7 @@ trap '_ROS2_TRAPPED_SIGNAL=EXIT; _restore_ros2_source_on_interrupt' EXIT
 #   apt-cache madison ros-jazzy-ros-base
 # NOTE: the package version is architecture-specific; pin the arm64 build for NavQ95.
 ROS_BASE_PKG="${ROS_BASE_PKG:-ros-jazzy-ros-base}"
-ROS_FIXED_VERSION="${ROS_FIXED_VERSION:-0.11.0-1noble.20260903.024458}"
+ROS_FIXED_VERSION="${ROS_FIXED_VERSION:-0.11.0-1noble.20261006.040749}"
 
 # --- ROS distro --------------------------------------------------------------
 ROS_DISTRO_NAME="jazzy"
@@ -196,13 +196,21 @@ apt_install_fixed() {
     fi
     build_date_fmt="${build_date:0:4}-${build_date:4:2}-${build_date:6:2}"
 
-    # Pick the first snapshot on or after the build date.  Snapshots are frozen
-    # copies of the repo, so this snapshot is guaranteed to contain the version.
-    snapshot_date="$(curl -sL "http://snapshots.ros.org/${ROS_DISTRO_NAME}/" \
-        | grep -oP '\d{4}-\d{2}-\d{2}' | sort -u \
+    # Fetch the snapshot list once and search in two passes:
+    # 1. first snapshot on or after the build date;
+    # 2. if none found, nearest snapshot before the build date (the version may
+    #    have been published to a snapshot captured slightly before its build date).
+    local _snapshot_list
+    _snapshot_list="$(curl -sL "http://snapshots.ros.org/${ROS_DISTRO_NAME}/" \
+        | grep -oP '\d{4}-\d{2}-\d{2}' | sort -u)"
+    snapshot_date="$(printf '%s\n' "$_snapshot_list" \
         | awk -v d="$build_date_fmt" '$0 >= d { print; exit }')"
     if [ -z "$snapshot_date" ]; then
-        printf 'ERROR: No snapshot found on or after %s. Aborting.\n' "$build_date_fmt"
+        snapshot_date="$(printf '%s\n' "$_snapshot_list" \
+            | awk -v d="$build_date_fmt" '$0 < d { last=$0 } END { print last }')"
+    fi
+    if [ -z "$snapshot_date" ]; then
+        printf 'ERROR: No snapshot found near %s. Aborting.\n' "$build_date_fmt"
         return 1
     fi
     printf 'Selected snapshot: %s\n' "$snapshot_date"
