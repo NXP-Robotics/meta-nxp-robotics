@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 NXP
+[Unit]
+Description=Synchronize NETC (end1/ENETC) PHC to gPTP time (phc2sys)
+Documentation=man:phc2sys
+Requires=gptp-bridge.service
+After=gptp-bridge.service
+
+[Service]
+Type=simple
+# PHC-to-PHC one-way discipline: copy the SJA1110 switch PHC (the clock ptp4l
+# disciplines from the trx1 grandmaster-facing port) into the i.MX95 NETC
+# (ENETC) PHC exposed on end1.
+ExecStart=/usr/sbin/phc2sys -s trx1 -c end1 -O 0 -N 25 -R 1 -f /etc/linuxptp/phc2sys-netc.conf -m
+Restart=on-failure
+RestartSec=2
+# Run phc2sys at real-time FIFO priority so scheduling latency does not add
+# jitter when disciplining the NETC clock.
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=50
+
+[Install]
+WantedBy=multi-user.target

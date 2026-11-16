@@ -21,6 +21,8 @@ SRC_URI = " \
     file://gptp-bridge.conf \
     file://gptp-bridge.service \
     file://phc2sys-gptp.service \
+    file://phc2sys-netc.service \
+    file://phc2sys-netc.conf \
 "
 
 S = "${UNPACKDIR}"
@@ -30,7 +32,7 @@ inherit systemd
 # ptp4l / phc2sys come from linuxptp; bash runs the VLAN setup script.
 RDEPENDS:${PN} = "linuxptp bash"
 
-SYSTEMD_SERVICE:${PN} = "sja1110-vlan.service gptp-bridge.service phc2sys-gptp.service"
+SYSTEMD_SERVICE:${PN} = "sja1110-vlan.service gptp-bridge.service phc2sys-gptp.service phc2sys-netc.service"
 SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 
 # Data/config-only recipe: nothing to compile.
@@ -39,21 +41,25 @@ do_install() {
     install -d ${D}${sbindir}
     install -m 0755 ${S}/sja1110-vlan-setup.sh ${D}${sbindir}/sja1110-vlan-setup.sh
 
-    # gPTP boundary clock config
+    # gPTP boundary clock config and phc2sys servo tuning
     install -d ${D}${sysconfdir}/linuxptp
     install -m 0644 ${S}/gptp-bridge.conf ${D}${sysconfdir}/linuxptp/gptp-bridge.conf
+    install -m 0644 ${S}/phc2sys-netc.conf ${D}${sysconfdir}/linuxptp/phc2sys-netc.conf
 
     # systemd units
     install -d ${D}${systemd_unitdir}/system
     install -m 0644 ${S}/sja1110-vlan.service ${D}${systemd_unitdir}/system/sja1110-vlan.service
     install -m 0644 ${S}/gptp-bridge.service  ${D}${systemd_unitdir}/system/gptp-bridge.service
     install -m 0644 ${S}/phc2sys-gptp.service ${D}${systemd_unitdir}/system/phc2sys-gptp.service
+    install -m 0644 ${S}/phc2sys-netc.service ${D}${systemd_unitdir}/system/phc2sys-netc.service
 }
 
 FILES:${PN} = " \
     ${sbindir}/sja1110-vlan-setup.sh \
     ${sysconfdir}/linuxptp/gptp-bridge.conf \
+    ${sysconfdir}/linuxptp/phc2sys-netc.conf \
     ${systemd_unitdir}/system/sja1110-vlan.service \
     ${systemd_unitdir}/system/gptp-bridge.service \
     ${systemd_unitdir}/system/phc2sys-gptp.service \
+    ${systemd_unitdir}/system/phc2sys-netc.service \
 "
