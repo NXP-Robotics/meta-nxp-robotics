@@ -10,4 +10,4 @@ IMX_M4_DEMOS:mx95-nxp-bsp = ""
 
 ERROR_QA:remove = "patch-status"
 
-do_compile[depends] += "zephyr-mcuboot:do_deploy"
+do_compile[depends] += "robotics-sdk-mcuboot:do_deploy"
