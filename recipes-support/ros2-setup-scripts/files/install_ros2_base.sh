@@ -152,15 +152,36 @@ get_ros2_sources_file() {
 # apt update.  Called with the snapshot URL (fixed mode) or ROS_PACKAGES_URL
 # (-l mode).  The file is always rewritten; no backup or restore logic.
 set_ros_apt_source() {
-    local url="$1" ros2_sources codename
+    local url="$1" ros2_sources codename signed_by
     ros2_sources="$(get_ros2_sources_file)"
     codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
-    if [[ "$ros2_sources" == *.sources ]]; then
-        printf 'Types: deb\nURIs: %s\nSuites: %s\nComponents: main\nTrusted: yes\n' \
-            "$url" "$codename" | sudo tee "$ros2_sources" > /dev/null
+    # snapshots.ros.org uses a separate GPG key not present in the board keyring;
+    # use Trusted: yes for snapshot URLs (immutable frozen copies, safe to trust).
+    # For packages.ros.org, preserve the Signed-By keyring path from the existing
+    # file so apt can verify signatures normally.
+    if [[ "$url" == *snapshots.ros.org* ]]; then
+        if [[ "$ros2_sources" == *.sources ]]; then
+            printf 'Types: deb\nURIs: %s\nSuites: %s\nComponents: main\nTrusted: yes\n' \
+                "$url" "$codename" | sudo tee "$ros2_sources" > /dev/null
+        else
+            printf 'deb [trusted=yes] %s %s main\n' \
+                "$url" "$codename" | sudo tee "$ros2_sources" > /dev/null
+        fi
     else
-        printf 'deb [trusted=yes] %s %s main\n' \
-            "$url" "$codename" | sudo tee "$ros2_sources" > /dev/null
+        signed_by="$(grep -i '^Signed-By:' "$ros2_sources" 2>/dev/null | awk '{print $2}' || true)"
+        if [[ "$ros2_sources" == *.sources ]]; then
+            {
+                printf 'Types: deb\nURIs: %s\nSuites: %s\nComponents: main\n' "$url" "$codename"
+                if [ -n "$signed_by" ]; then
+                    printf 'Signed-By: %s\n' "$signed_by"
+                else
+                    printf 'Trusted: yes\n'
+                fi
+            } | sudo tee "$ros2_sources" > /dev/null
+        else
+            printf 'deb [trusted=yes] %s %s main\n' \
+                "$url" "$codename" | sudo tee "$ros2_sources" > /dev/null
+        fi
     fi
     sudo apt update
 }
@@ -196,29 +217,55 @@ apt_install_fixed() {
     fi
     build_date_fmt="${build_date:0:4}-${build_date:4:2}-${build_date:6:2}"
 
-    # Fetch the snapshot list once and search in two passes:
-    # 1. first snapshot on or after the build date;
-    # 2. if none found, nearest snapshot before the build date (the version may
-    #    have been published to a snapshot captured slightly before its build date).
+    # Fetch the full snapshot list once.
     local _snapshot_list
     _snapshot_list="$(curl -sL "http://snapshots.ros.org/${ROS_DISTRO_NAME}/" \
         | grep -oP '\d{4}-\d{2}-\d{2}' | sort -u)"
-    snapshot_date="$(printf '%s\n' "$_snapshot_list" \
-        | awk -v d="$build_date_fmt" '$0 >= d { print; exit }')"
-    if [ -z "$snapshot_date" ]; then
-        snapshot_date="$(printf '%s\n' "$_snapshot_list" \
-            | awk -v d="$build_date_fmt" '$0 < d { last=$0 } END { print last }')"
-    fi
-    if [ -z "$snapshot_date" ]; then
+
+    # Build the candidate list:
+    #   1. exact match on build date
+    #   2. up to 3 snapshots after build date (ascending) -- version published
+    #      slightly after the build timestamp
+    #   3. up to 3 snapshots before build date (descending) -- version published
+    #      slightly before the build timestamp (e.g. 20261006 on 2026-10-05)
+    local _exact _after _before _candidates
+    _exact="$(printf '%s\n' "$_snapshot_list" \
+        | awk -v d="$build_date_fmt" '$0 == d')"
+    _after="$(printf '%s\n' "$_snapshot_list" \
+        | awk -v d="$build_date_fmt" '$0 > d' | head -2)"
+    _before="$(printf '%s\n' "$_snapshot_list" \
+        | awk -v d="$build_date_fmt" '$0 < d' | sort -r | head -2)"
+    _candidates="$(printf '%s\n%s\n%s\n' "$_exact" "$_after" "$_before" \
+        | grep -v '^$' || true)"
+
+    if [ -z "$_candidates" ]; then
         printf 'ERROR: No snapshot found near %s. Aborting.\n' "$build_date_fmt"
+        return 1
+    fi
+
+    # Walk candidates: point the apt source at each one and check whether the
+    # pinned version is available via apt-cache show.  Stop at the first hit.
+    snapshot_date=""
+    local _cand
+    while IFS= read -r _cand; do
+        [ -z "$_cand" ] && continue
+        set_ros_apt_source \
+            "http://snapshots.ros.org/${ROS_DISTRO_NAME}/${_cand}/ubuntu"
+        if apt-get install -s --no-install-recommends \
+                "${package}=${fixed_version}" > /dev/null 2>&1; then
+            snapshot_date="$_cand"
+            break
+        fi
+    done <<< "$_candidates"
+
+    if [ -z "$snapshot_date" ]; then
+        printf 'ERROR: Version %s not found in any snapshot near %s. Aborting.\n' \
+            "$fixed_version" "$build_date_fmt"
         return 1
     fi
     printf 'Selected snapshot: %s\n' "$snapshot_date"
 
-    snapshot_url="http://snapshots.ros.org/${ROS_DISTRO_NAME}/${snapshot_date}/ubuntu"
-
-    # Rewrite the sources file to the snapshot and run apt update.
-    set_ros_apt_source "$snapshot_url"
+    # The apt source is already set to the correct snapshot by the loop above.
 
     # Warn if the currently installed version is newer than the pin.
     local installed_ver
