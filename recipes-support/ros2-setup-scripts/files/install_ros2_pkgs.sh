@@ -103,7 +103,7 @@ ROS2PKG_ROSBAG2_USAGE+="\n  ros2 bag play <bag>"
 ROS2PKG_PX4_MSGS_NAME="px4_msgs"
 # VERSION is a commit hash or a branch name. Must match the PX4 firmware msg/
 # definitions and the RIHS01 hashes in the T1 firmware (zenoh_px4 type_hashes.h).
-ROS2PKG_PX4_MSGS_VERSION="${ROS2PKG_PX4_MSGS_VERSION:-1c3ecd36758a39db445d8c651800ffcbc3b50620}"
+ROS2PKG_PX4_MSGS_VERSION="${ROS2PKG_PX4_MSGS_VERSION:-release/1.17}"
 ROS2PKG_PX4_MSGS_INSTALL="pkg_install_px4_msgs"
 ROS2PKG_PX4_MSGS_REPORT="git -C \"\$HOME/ros2_ws/src/px4_msgs\" rev-parse HEAD"
 ROS2PKG_PX4_MSGS_REPORT+=" 2>/dev/null || echo '<not found>'"
@@ -116,11 +116,16 @@ PX4_MSGS_T1_SUBSET=(
     "DistanceSensor"      # tx  optical_flow
     "SensorOpticalFlow"   # tx  optical_flow
     "SensorCombined"      # tx  optical_flow
-    "SensorGnss"          # tx  gnss, io_exp
+    "SensorGps"           # tx  gnss, io_exp
     "SensorMag"           # tx  gnss, io_exp
     "SensorUwb"           # tx  uwb_ranging_controller
-    "RtcmData"            # rx  gnss, io_exp (RTCM3 corrections)
+    "GpsInjectData"       # rx  gnss, io_exp (RTCM3 corrections)
 )
+# Override the subset if necessary, e.g.:
+#   ROS2PKG_PX4_MSGS_T1_SUBSET="SensorGps,GpsInjectData" install_ros2_pkgs px4_msgs
+if [ -n "${ROS2PKG_PX4_MSGS_T1_SUBSET:-}" ]; then
+    IFS=', ' read -r -a PX4_MSGS_T1_SUBSET <<< "$ROS2PKG_PX4_MSGS_T1_SUBSET"
+fi
 
 # --- ROS distro -------------------------------------------------------------
 ROS_DISTRO_NAME="jazzy"
