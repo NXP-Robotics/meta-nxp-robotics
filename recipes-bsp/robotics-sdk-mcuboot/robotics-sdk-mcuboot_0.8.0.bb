@@ -7,10 +7,10 @@ LIC_FILES_CHKSUM = "file://${ROBOTICS_SDK_MCUBOOT_PLATFORM}/realtime/mcuboot/LIC
 
 ROBOTICS_SDK_MCUBOOT_SRC = "https://www.nxp.com/lgfiles/robotics/${PV}/realtime/packages"
 
-ROBOTICS_SDK_MCUBOOT_REV = "6ebf512a"
+ROBOTICS_SDK_MCUBOOT_REV = "e72d4bae"
 
 SRC_URI = "${ROBOTICS_SDK_MCUBOOT_SRC}/robotics-sdk-fw_${PV}-${ROBOTICS_SDK_MCUBOOT_REV}.tar.gz"
-SRC_URI[sha256sum] = "9b6822a0f689894d6c0192e3f6f79cfb8dd0e41a1520f06902a681c8342d580e"
+SRC_URI[sha256sum] = "06a3fd32da4c860cc38a9a74929e2f2fa081fb54306d2965a8ea93abf25afb34"
 
 S = "${UNPACKDIR}"
 
