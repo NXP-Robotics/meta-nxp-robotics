@@ -1,7 +1,7 @@
 
 SRCBRANCH = "robotics-0.8.0"
 IMX_SYSTEM_MANAGER_SRC = "git://git@github.com/nxp-robotics/robotics-sm.git;protocol=https;branch=${SRCBRANCH}"
-SRCREV = "d4d563c1758943adb291b470b8af6996a09286c2"
+SRCREV = "5b2ad2b0031dbd86dd818d87af3d83d1e3b79448"
 
 LIC_FILES_CHKSUM = "file://LICENSE.txt;md5=f2a70813bc08547f509361c08b718861"
 
